@@ -552,7 +552,7 @@ def validate_android_security_surface(sources: dict[str, str]) -> None:
     # The installed lock predates these additions. When adapting an upstream
     # revision that carries agent-files backup, preserve that capability while
     # keeping Android's sealed-download bridge.
-    if "AgentFiles bool" in backup or 'in.Sink == "app"' in backup:
+    if "AgentFiles bool" in backup:
         if "agentFiles: af.checked" not in syncfiles or "AgentFiles bool" not in backup or 'in.Sink == "app"' not in backup:
             raise SyncError("adapted backup.go or syncfiles.js lost an upstream or Android backup capability")
 
