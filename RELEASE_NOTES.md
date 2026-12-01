@@ -1,3 +1,8 @@
+## Magpie-Mobile 0.1.74-upstream-v0.1.5318（验证候选）
+
+- 上游同步至 [`yetone/magpie` `v0.1.5318`](https://github.com/yetone/magpie/releases/tag/v0.1.5318)（revision `f6c88647`），包括 Raft、Cindy、Qoder 会话续接和 Pi 会话转换。
+- 版本 `0.1.74` / versionCode 75，核心 `0.1.5318-androidhost.4`。精确版本提交全量 Actions 验证通过并完成签名产物核对后发布。
+
 ## Magpie-Mobile 0.1.73-upstream-v0.1.5316（验证候选）
 
 - 上游同步至 [`yetone/magpie` `v0.1.5316`](https://github.com/yetone/magpie/releases/tag/v0.1.5316)（revision `8e6f3bf6`），新增 Infinitary 客户端接入和识别图标。

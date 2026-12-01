@@ -2,9 +2,9 @@
 
 把 [usemagpie.ai 的 Magpie](https://github.com/yetone/magpie)（AI 模型网关，MIT）移植为 Android 原生独立 APK：提供后台模型网关、其他 App 接入、应用内聊天与双编辑入口。当前实现范围见 [完整核心与双编辑说明](docs/full-core-dual-editors.md)，长期规划见 [移植计划](plan.md)。
 
-## 最新上游适配候选：0.1.73-upstream-v0.1.5316
+## 最新上游适配候选：0.1.74-upstream-v0.1.5318
 
-- 候选同步至 Magpie [`v0.1.5316`](https://github.com/yetone/magpie/releases/tag/v0.1.5316)（revision `8e6f3bf6`），应用 versionCode 74，核心 `0.1.5316-androidhost.4`。上游新增 Infinitary 客户端支持，Android 适配已通过上游 PR 的完整 Validation 和签名候选构建；最终升版提交还需通过同 SHA 验证后发布。
+- 候选同步至 Magpie [`v0.1.5318`](https://github.com/yetone/magpie/releases/tag/v0.1.5318)（revision `f6c88647`），应用 versionCode 75，核心 `0.1.5318-androidhost.4`。上游新增 Raft、Cindy、Qoder 的会话续接，并补入 Pi 会话转换。上游适配分支已通过完整 Actions Validation 与签名候选，最终升版提交待同 SHA 复验。
 
 ## 前一正式版本：0.1.72-upstream-v0.1.5315
 
