@@ -109,8 +109,13 @@ with tempfile.TemporaryDirectory(prefix='magpie-mobile-smoke-') as temporary:
             code,body=request(admin,'/api/settings/gateway-mode','POST',{'mode':'off'},management)
             assert code==200,'official settings API was not restored'
             assert request(admin,'/api/settings/gateway-mode','POST',{'mode':'off'})[0]==401
-            page_code,_=request(admin,'/',headers={**management,'Accept':'text/html'})
-            assert page_code==200, f'authenticated Android management page returned HTTP {page_code}'
+            page_code,page_body=request(admin,'/',headers={**management,'Accept':'text/html'})
+            page_reason = (
+                'page-handler-status' if page_body.startswith(b'browser editor page returned HTTP')
+                else 'missing-boot-script' if page_body.startswith(b'browser editor page is missing its boot.js script')
+                else 'unclassified'
+            )
+            assert page_code==200, f'authenticated Android management page returned HTTP {page_code} ({page_reason})'
             assert request(admin,'/api/androidhost/browser-session','POST',{})[0]==401
             code,body=request(admin,'/api/androidhost/browser-session','POST',{},management)
             assert code==200

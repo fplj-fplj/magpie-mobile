@@ -168,7 +168,7 @@
     },
     {
       "path": "internal/gui/androidhost_editor.go",
-      "sha256": "2964e76a2f41ec51c67ca21256856577ed221d8e4e12faff45a7258a2024ec50"
+      "sha256": "95cd0379321bab2ee13d3273d219cab43051efa71443b32d3a82b927c5daa038"
     },
     {
       "path": "internal/gui/androidhost_editor_test.go",

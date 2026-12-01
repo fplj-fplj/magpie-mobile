@@ -451,14 +451,14 @@ func serveAndroidEditorIndex(w http.ResponseWriter, r *http.Request, page http.H
 	capture := &androidEditorCapture{header: make(http.Header)}
 	page.ServeHTTP(capture, index)
 	if capture.status != 0 && capture.status != http.StatusOK {
-		http.Error(w, "browser editor page could not be prepared", http.StatusInternalServerError)
+		http.Error(w, fmt.Sprintf("browser editor page returned HTTP %d", capture.status), http.StatusInternalServerError)
 		return
 	}
 	body := capture.body.String()
 	needle := `<script src="boot.js"></script>`
 	bootstrap := `<script>` + androidBrowserBootstrap + `</script>`
 	if !strings.Contains(body, needle) {
-		http.Error(w, "browser editor page could not be prepared", http.StatusInternalServerError)
+		http.Error(w, "browser editor page is missing its boot.js script", http.StatusInternalServerError)
 		return
 	}
 	body = strings.Replace(body, needle, bootstrap, 1)
