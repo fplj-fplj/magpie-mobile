@@ -168,11 +168,11 @@
     },
     {
       "path": "internal/gui/androidhost_editor.go",
-      "sha256": "95cd0379321bab2ee13d3273d219cab43051efa71443b32d3a82b927c5daa038"
+      "sha256": "98896dd379b6338ccac1974cc3bc70250beca3ef45ab82c4aaab8b9b231b907a"
     },
     {
       "path": "internal/gui/androidhost_editor_test.go",
-      "sha256": "8edfc351229969b4aa1447a4befebb577b49dc06c23b4bf4ae514597024bfa2b"
+      "sha256": "28fb10420e000c32229fe117803d9c27e799a3bc4525e669a5d2da86df7b2d94"
     },
     {
       "path": "internal/gui/androidhost_plugin_key.go",

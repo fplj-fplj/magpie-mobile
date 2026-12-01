@@ -455,13 +455,26 @@ func serveAndroidEditorIndex(w http.ResponseWriter, r *http.Request, page http.H
 		return
 	}
 	body := capture.body.String()
-	needle := `<script src="boot.js"></script>`
 	bootstrap := `<script>` + androidBrowserBootstrap + `</script>`
-	if !strings.Contains(body, needle) {
+	needle := `<script src="boot.js`
+	start := strings.Index(body, needle)
+	if start < 0 {
 		http.Error(w, "browser editor page is missing its boot.js script", http.StatusInternalServerError)
 		return
 	}
-	body = strings.Replace(body, needle, bootstrap, 1)
+	end := strings.Index(body[start+len(needle):], `"></script>`)
+	if end < 0 {
+		http.Error(w, "browser editor page has an invalid boot.js script", http.StatusInternalServerError)
+		return
+	}
+	end += start + len(needle)
+	version := body[start+len(needle) : end]
+	if version != "" && !strings.HasPrefix(version, "?") {
+		http.Error(w, "browser editor page has an invalid boot.js script", http.StatusInternalServerError)
+		return
+	}
+	end += len(`"></script>`)
+	body = body[:start] + bootstrap + body[end:]
 	for name, values := range capture.header {
 		for _, value := range values {
 			w.Header().Add(name, value)

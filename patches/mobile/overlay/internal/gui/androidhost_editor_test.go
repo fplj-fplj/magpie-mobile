@@ -45,6 +45,19 @@ func androidEditorPage(apiCalls *int) http.Handler {
 	return mobileAPI(androidHostEditorProof(raw))
 }
 
+func TestAndroidEditorIndexReplacesVersionedBootScript(t *testing.T) {
+	page := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`<html><script src="boot.js?v=0.1.5312"></script></html>`))
+	})
+	r := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:3430/", nil)
+	w := httptest.NewRecorder()
+	serveAndroidEditorIndex(w, r, page)
+	if w.Code != http.StatusOK || strings.Contains(w.Body.String(), `src="boot.js`) ||
+		!strings.Contains(w.Body.String(), androidBrowserBootstrap) {
+		t.Fatalf("versioned boot script was not replaced by the Android bootstrap: status=%d", w.Code)
+	}
+}
+
 func mintAndroidEditorTicket(t *testing.T, h http.Handler) (string, string) {
 	t.Helper()
 	w := httptest.NewRecorder()
