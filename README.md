@@ -2,9 +2,9 @@
 
 把 [usemagpie.ai 的 Magpie](https://github.com/yetone/magpie)（AI 模型网关，MIT）移植为 Android 原生独立 APK：提供后台模型网关、其他 App 接入、应用内聊天与双编辑入口。当前实现范围见 [完整核心与双编辑说明](docs/full-core-dual-editors.md)，长期规划见 [移植计划](plan.md)。
 
-## 最新上游适配候选：0.1.74-upstream-v0.1.5318
+## 最新上游适配候选：0.1.75-upstream-v0.1.5320
 
-- 候选同步至 Magpie [`v0.1.5318`](https://github.com/yetone/magpie/releases/tag/v0.1.5318)（revision `f6c88647`），应用 versionCode 75，核心 `0.1.5318-androidhost.4`。上游新增 Raft、Cindy、Qoder 的会话续接，并补入 Pi 会话转换。上游适配分支已通过完整 Actions Validation 与签名候选，最终升版提交待同 SHA 复验。
+- 候选同步至 Magpie [`v0.1.5320`](https://github.com/yetone/magpie/releases/tag/v0.1.5320)（revision `5bcdf706`），应用 versionCode 76，核心 `0.1.5320-androidhost.4`。上游加入群组成员互审、组内回合排名变化、按图片数量路由和更长的初始任务上下文。上游适配 PR 的完整 Actions Validation 与签名候选已通过；升版后的精确提交仍须通过最终验证后才能发布。
 
 ## 前一正式版本：0.1.72-upstream-v0.1.5315
 
@@ -73,6 +73,7 @@
 | 文档 | 内容 |
 | :--- | :--- |
 | [docs/bugfixes-0.1.73.md](docs/bugfixes-0.1.73.md) | 上游同步至 v0.1.5316、Infinitary 客户端与 Android 宿主验收 |
+| [docs/bugfixes-0.1.75.md](docs/bugfixes-0.1.75.md) | 上游稳定版同步至 v0.1.5320、GitHub Actions 依赖限流重试与最终发布验收 |
 | [docs/bugfixes-0.1.72.md](docs/bugfixes-0.1.72.md) | 上游稳定版同步至 v0.1.5315、Android 版本化 boot.js 编辑器兼容与 Release 验收 |
 | [docs/bugfixes-0.1.71.md](docs/bugfixes-0.1.71.md) | 上游稳定版同步至 v0.1.4936 与会话面板更新 |
 | [docs/bugfixes-0.1.70.md](docs/bugfixes-0.1.70.md) | 上游稳定版同步至 v0.1.4934 与 Android 宿主适配 |
