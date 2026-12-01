@@ -133,7 +133,7 @@ jobs:
         env:
           MAGPIE_SIGNING_STORE: ${{ runner.temp }}/magpie-release.jks
           MAGPIE_SIGNING_PASSWORD: ${{ secrets.MAGPIE_SIGNING_PASSWORD }}
-        run: gradle :app:assembleRelease --no-daemon --stacktrace --build-cache
+        run: bash scripts/gradle-with-retries.sh gradle :app:assembleRelease --no-daemon --stacktrace --build-cache
 
       - name: Verify pinned APK signing certificate
         run: |

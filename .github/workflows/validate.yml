@@ -80,7 +80,7 @@ jobs:
       - name: Run core and app JVM regression tests
         run: |
           set -euo pipefail
-          gradle :core:test :app:testDebugUnitTest --no-daemon --stacktrace
+          bash scripts/gradle-with-retries.sh gradle :core:test :app:testDebugUnitTest --no-daemon --stacktrace
           python3 scripts/check-room-schema.py
 
       - name: Upload JVM regression reports even on failure
@@ -228,7 +228,7 @@ jobs:
       - name: Build and inspect the Android test APK
         run: |
           set -euo pipefail
-          gradle :app:assembleDebug :app:assembleDebugAndroidTest -PmagpieTestAbi=x86_64 --no-daemon --stacktrace --build-cache
+          bash scripts/gradle-with-retries.sh gradle :app:assembleDebug :app:assembleDebugAndroidTest -PmagpieTestAbi=x86_64 --no-daemon --stacktrace --build-cache
           python3 scripts/runtimeprobe.py --apk app/build/outputs/apk/debug/app-debug.apk --abi x86_64 | tee build-tmp/android-runtime-probe.txt
       - name: Enable KVM for Android emulator
         run: |
