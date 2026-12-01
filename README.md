@@ -2,18 +2,18 @@
 
 把 [usemagpie.ai 的 Magpie](https://github.com/yetone/magpie)（AI 模型网关，MIT）移植为 Android 原生独立 APK：提供后台模型网关、其他 App 接入、应用内聊天与双编辑入口。当前实现范围见 [完整核心与双编辑说明](docs/full-core-dual-editors.md)，长期规划见 [移植计划](plan.md)。
 
-## 最新上游适配候选：0.1.72-upstream-v0.1.5315
+## 当前正式版本：0.1.72-upstream-v0.1.5315
 
-- 候选锁定 Magpie [`v0.1.5315`](https://github.com/yetone/magpie/releases/tag/v0.1.5315)（revision `caa2a82c`），应用 versionCode 73，核心 `0.1.5315-androidhost.4`。上游包含 OpenCode/Zen 模型列表与请求校验更新，以及保留账户遇到单次 5xx 时不移交备用账户的修复。
-- 完整适配 Validation `46725387261` 与签名候选构建 `46725393148` 已通过；版本 `0.1.72` 的精确提交 `75bae2a0` 也已通过 Validation `46729168211` 和签名候选构建 `46729173716`。JVM core＋app 1,155 项、Android API 35 模拟器 32 项均零失败；Go mobile/AndroidHost、官方与社区插件及 race 检查通过。固定签名证书与 APK 中 ARM64 核心哈希匹配。正式 Release 尚未创建。
+- 上游核心同步至 [`v0.1.5315`](https://github.com/yetone/magpie/releases/tag/v0.1.5315)（revision `caa2a82c`），Android 宿主核心 `0.1.5315-androidhost.4`，应用 versionCode 73。包括 OpenCode/Zen 模型可见性与请求校验更新、保留账户单次 5xx 路由修复，以及 Android 浏览器编辑器对版本化 `boot.js` 的兼容修复。
+- 精确提交 `57cb1fdfe592130ce33d37dbb4e7670198c974fc` 的 [Validation `46732957872`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/46732957872) 与正式构建/发布 [`46736366050`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/46736366050) 全部成功：JVM 1,155 项、Android API 35 模拟器 32 项，失败/错误/跳过均为 0；Go mobile 57 项、AndroidHost 66 项、插件与 race 检查通过。
+- Release [`v0.1.72-upstream-v0.1.5315-57cb1fdf`](https://github.com/fplj-fplj/magpie-mobile/releases/tag/v0.1.72-upstream-v0.1.5315-57cb1fdf) 已成为 Latest，4 个附件齐全。公开 APK 114,437,520 bytes，SHA-256 `680fdbcc2455144eacbc5a33addbd138096a51b1e70c4d7b30a8c5df4fc91e7c`；公开 `.sha256` 和 GitHub asset digest 完全一致。签名证书指纹为固定证书，APK 内 ARM64 核心哈希与 Actions 重建产物一致。详见 [0.1.72 验收记录](docs/bugfixes-0.1.72.md)。
 
-
-## 当前正式版本：0.1.71-upstream-v0.1.4936
+## 前一正式版本：0.1.71-upstream-v0.1.4936
 
 - 上游核心同步至 [`v0.1.4936`](https://github.com/yetone/magpie/releases/tag/v0.1.4936)（commit `cd6d110e`），Android 宿主核心 `0.1.4936-androidhost.4`，应用 `versionCode = 72`。
 - 最终提交 `b6097dd00e4f576acaad800c89ea19a5180b3a66` 的 GitHub Actions [Validation `45946935424`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/45946935424) 与正式签名发布构建 [`45948834699`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/45948834699) 均成功。JVM 1,155 项，Android API 35 模拟器 32 项，ARM64 capability、Go mobile／AndroidHost、插件和 race 检查通过。Release 已成为 Latest；APK 为 114,973,396 bytes，SHA-256 `1bad55fbac8df9175af939df94c6158e73936143401bf975becc788f47c0a617`，公开下载、checksum 附件和 GitHub digest 一致。详见 [0.1.71 验收记录](docs/bugfixes-0.1.71.md)。
 
-## 前一正式版本：0.1.70-upstream-v0.1.4934
+## 历史正式版本：0.1.70-upstream-v0.1.4934
 
 - 上游核心锁定 [`v0.1.4934`](https://github.com/yetone/magpie/releases/tag/v0.1.4934)（commit `f834c203`），Android 宿主核心 `0.1.4934-androidhost.4`，应用 `versionCode = 71`。
 - 最终提交 `1e87bcc34a8c540e1c6926fc05b2fcd5cc075423` 的 GitHub Actions [Validation `45940919896`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/45940919896) 与正式签名发布构建 [`45943337172`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/45943337172) 均成功。Regression 和 Android API 35 模拟器通过；签名证书、ARM64 核心载荷与 APK 运行时探测通过。Release 已成为 Latest，APK 为 114,961,588 bytes，SHA-256 `da490efbacde7360cfeb8aced8fefa85bb89935af5f3c88691608f0b4db6db22`，与公开 checksum 和 GitHub digest 一致。详见 [0.1.70 验收记录](docs/bugfixes-0.1.70.md)。
@@ -70,6 +70,7 @@
 
 | 文档 | 内容 |
 | :--- | :--- |
+| [docs/bugfixes-0.1.72.md](docs/bugfixes-0.1.72.md) | 上游稳定版同步至 v0.1.5315、Android 版本化 boot.js 编辑器兼容与 Release 验收 |
 | [docs/bugfixes-0.1.71.md](docs/bugfixes-0.1.71.md) | 上游稳定版同步至 v0.1.4936 与会话面板更新 |
 | [docs/bugfixes-0.1.70.md](docs/bugfixes-0.1.70.md) | 上游稳定版同步至 v0.1.4934 与 Android 宿主适配 |
 | [docs/bugfixes-0.1.68.md](docs/bugfixes-0.1.68.md) | 上游稳定版同步至 v0.1.4807 与精确提交验收 |

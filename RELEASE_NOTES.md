@@ -1,9 +1,9 @@
-## Magpie-Mobile 0.1.72-upstream-v0.1.5315（已验证）
+## Magpie-Mobile 0.1.72-upstream-v0.1.5315（已发布）
 
-- 上游同步至 [`yetone/magpie` `v0.1.5315`](https://github.com/yetone/magpie/releases/tag/v0.1.5315)（`caa2a82c`），包含 OpenCode/Zen 模型可见性与请求校验更新，以及保留账户单次 5xx 路由修复。
+- 上游同步至 [`yetone/magpie` `v0.1.5315`](https://github.com/yetone/magpie/releases/tag/v0.1.5315)（revision `caa2a82c`），包含 OpenCode/Zen 模型可见性与请求校验更新，以及保留账户单次 5xx 路由修复。
 - 修复 Android 原生浏览器编辑器无法打开版本化 `boot.js?v=...` 页面的兼容问题；扩展官方加密备份测试以接受上游 `agentFiles` 关闭时缺省或为 false 两种负载。
-- 版本 `0.1.72` / versionCode 73。提交 `75bae2a0fad7aab52dc1034dcebdf5a5c2c5d1d2` 的 Validation `46729168211` 与签名候选构建 `46729173716` 均通过：JVM 1,155 项、Android API 35 模拟器 32 项，失败/错误/跳过均为 0；Go mobile 57 项、AndroidHost 66 项、官方插件、race 与真实 Android Go+Bun 插件运行通过。
-- 候选 APK SHA-256 `6613ec2dba394e4701b040897504dc784fda36b2d6c23ecb83b36643610e03f2`，固定证书 SHA-256 `dee1d3f485ee17a6184178eaab318d6333fb8b67e7276146a30a03e1f9ee09d6`；其中打包核心 SHA-256 与重建核心一致。正式 Release 将在最新文档提交完成同 SHA 验证后生成。
+- 精确提交 `57cb1fdfe592130ce33d37dbb4e7670198c974fc` 的 Validation `46732957872` 与正式构建/发布 `46736366050` 全部成功。JVM 1,155 项与 Android API 35 模拟器 32 项均零失败/错误/跳过；Go mobile 57 项、AndroidHost 66 项、官方与社区插件及 race 检查通过。
+- Release `v0.1.72-upstream-v0.1.5315-57cb1fdf` 已成为 Latest。公开 APK 为 114,437,520 bytes，SHA-256 `680fdbcc2455144eacbc5a33addbd138096a51b1e70c4d7b30a8c5df4fc91e7c`，与公开 checksum 与 GitHub asset digest 一致；固定签名证书与 APK 内 ARM64 核心载荷均核对通过。
 
 ## Magpie-Mobile 0.1.70-upstream-v0.1.4934（上游核心同步至 v0.1.4934）
 
