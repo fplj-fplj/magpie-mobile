@@ -17,7 +17,7 @@
 ## GitHub Actions 依赖限流修复
 
 - Validation 的 Android 测试 APK 曾因 Maven Central 对 OkHttp 返回 HTTP 429，在 `:core:compileKotlin` 依赖解析阶段失败；对应源码和测试未报告错误。
-- 增加 `scripts/gradle-with-retries.sh`，仅对 HTTP 429/5xx 和明确网络暂态错误重试，最多三次，其余失败保留原退出码；Validation JVM、模拟器 APK 与签名 Release 构建统一调用它。
+- 增加 `scripts/gradle-with-retries.sh`，仅对 HTTP 429/5xx、Gradle 的暂时性 `Could not find group:artifact:version` 表现和明确网络暂态错误重试，最多三次，其余失败保留原退出码；Validation JVM、模拟器 APK 与签名 Release 构建统一调用它。
 - Action 修复提交 `72851e03ed8dd8df68d2a2cc8f705628ac81bb4a` 的 Validation run `46756886592` 全部成功，JVM regression 与 Android 模拟器通过。
 
 ## 启动偏好状态顺序
@@ -25,6 +25,7 @@
 - 最终 SHA 首轮验证中，`AppShellViewModelTest.restoresPreferencesButDoesNotReadCatalogOrStartGatewayOnItsOwn` 暴露出初始化时先写入 `preferences.ready=true`、再恢复页面和主题的状态竞态，短暂状态把已保存的 CHAT 错报为默认 GATEWAY。
 - 将 ready 偏好、保存页面和主题合并到同一次 `StateFlow` 更新；页面或主题已被用户触碰时仍保留用户当前选择。用现有回归断言再次验证这一原子状态。
 - 修复提交与 Actions run 将在完成后记录；本地不运行该测试。
+- Android 依赖被仓库限流时，Gradle 也可能只输出 `Could not find group:artifact:version` 而不暴露 HTTP 状态。重试识别规则已覆盖该日志形式；最终 Action 运行将验证修复。
 
 ## 最终提交发布记录
 

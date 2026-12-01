@@ -27,7 +27,7 @@ for ((attempt = 1; attempt <= max_attempts; attempt++)); do
   fi
 
   if ((attempt == max_attempts)) || ! grep -Eiq \
-    'status code[ :]+(429|5[0-9]{2})|HTTP[ /]+(429|5[0-9]{2})|Too Many Requests|Service Unavailable|Gateway Timeout|Temporary failure in name resolution|Connection reset|Read timed out|timed out' \
+    'status code[ :]+(429|5[0-9]{2})|HTTP[ /]+(429|5[0-9]{2})|Too Many Requests|Service Unavailable|Gateway Timeout|Could not find [A-Za-z0-9_.-]+:[^ ]+|Temporary failure in name resolution|Connection reset|Read timed out|timed out' \
     "$log_file"; then
     exit "$result"
   fi
