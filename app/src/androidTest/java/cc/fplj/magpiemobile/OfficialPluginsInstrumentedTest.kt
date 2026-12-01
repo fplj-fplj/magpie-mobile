@@ -539,7 +539,11 @@ class OfficialPluginsInstrumentedTest {
                         }
                     }
                     device.findObject(pinField).click()
-                    device.findObject(pinField).text = "not-a-certificate-pin"
+                    val invalidPin = "not-a-certificate-pin"
+                    device.findObject(pinField).text = invalidPin
+                    await("invalid pin value applied") {
+                        device.findObject(pinField).text == invalidPin
+                    }
                     scenario.onActivity { activity ->
                         activity.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
                             .hideSoftInputFromWindow(activity.window.decorView.windowToken, 0)
