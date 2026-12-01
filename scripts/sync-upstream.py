@@ -400,37 +400,43 @@ def merge_android_backup_export_fields(ours: str, theirs: str) -> str | None:
 
 
 def merge_android_backup_export_handler(ours: str, theirs: str) -> str | None:
-    sides = {textwrap.dedent(ours).strip(), textwrap.dedent(theirs).strip()}
-    legacy = (
+    upstream = (
         'const r = await api("backup/export", { pass: p1.value, keys: keys.checked, '
         'library: lib.checked, memory: mem.checked, usage: use.checked, signIns: si.checked, '
         'agentFiles: af.checked });'
     )
-    android = "const save = await androidHostBackupDownload(body);"
-    agent_field = "agentFiles: af.checked,"
-    required_android = (
-        "window.bootPrefs?.androidHost === true",
-        "androidHostBackupDownload(body)",
+    if ours.strip() == upstream:
+        host = theirs
+    elif theirs.strip() == upstream:
+        host = ours
+    else:
+        return None
+
+    required_host = (
+        "if (window.bootPrefs?.androidHost === true) {",
+        "const save = await androidHostBackupDownload(body);",
         'api("backup/export", body)',
     )
-    if not any(legacy in side for side in sides):
+    if not all(token in host for token in required_host):
         return None
-    desktop_side = next((side for side in sides if all(token in side for token in required_android)), None)
-    if desktop_side is None:
+
+    # Match the existing request object only. Keep the Android download and
+    # desktop path handling byte for byte, regardless of block indentation.
+    body = re.match(
+        r"(?P<indent>[ \t]*)const body = \{\n"
+        r"(?P<field>[ \t]+)pass: p1\.value,\n"
+        r"(?P=field)keys: keys\.checked,\n"
+        r"(?P=field)library: lib\.checked,\n"
+        r"(?P=field)memory: mem\.checked,\n"
+        r"(?P=field)usage: use\.checked,\n"
+        r"(?P=field)signIns: si\.checked,\n"
+        r"(?P=indent)\};\n",
+        host,
+    )
+    if body is None:
         return None
-    body_start = desktop_side.find("const body = {")
-    body_end = desktop_side.find("\n      };", body_start)
-    if body_start < 0 or body_end < 0:
-        return None
-    body = desktop_side[body_start:body_end]
-    if agent_field not in body:
-        body += "\n        " + agent_field
-    if android not in desktop_side:
-        return None
-    merged = desktop_side[:body_start] + body + desktop_side[body_end:]
-    first_line = next((line for line in ours.splitlines() if line.strip()), "")
-    indent = re.match(r"^[ \t]*", first_line).group(0)
-    return textwrap.indent(merged, indent) + "\n"
+    insert_at = body.end() - len(body["indent"] + "};\n")
+    return host[:insert_at] + body["field"] + "agentFiles: af.checked,\n" + host[insert_at:]
 
 
 def auto_resolve_conflict_file(root: Path, name: str) -> str | None:
@@ -478,6 +484,7 @@ def validate_android_security_surface(sources: dict[str, str]) -> None:
     update = sources.get("internal/gui/update.go")
     gatewaymode = sources.get("internal/gui/gatewaymode.go")
     web = sources.get("internal/gui/web.go")
+    backup = sources.get("internal/gui/backup.go")
     syncfiles = sources.get("internal/gui/assets/syncfiles.js")
     required_sources = {
         "internal/gateway/lan.go": lan,

@@ -337,28 +337,31 @@ class UpstreamSyncTests(unittest.TestCase):
 
         syncfiles = self.repo / "internal/gui/assets/syncfiles.js"
         syncfiles.parent.mkdir(parents=True, exist_ok=True)
+        host_download = (
+            "      if (window.bootPrefs?.androidHost === true) {\n"
+            "        const save = await androidHostBackupDownload(body);\n"
+            '        if (androidHostBackupFormActive(ed)) save();\n'
+            "        return;\n"
+            "      }\n"
+        )
+        desktop_export = '      const r = await api("backup/export", body);\n'
         syncfiles.write_text(
             "window.exportForm = function () {\n"
-            "    go.onclick = async () => {\n"
-            "      try {\n"
+            "  go.onclick = async () => {\n"
+            "    try {\n"
             "<<<<<<< ours\n"
-            '        const r = await api("backup/export", { pass: p1.value, keys: keys.checked, library: lib.checked, memory: mem.checked, usage: use.checked, signIns: si.checked, agentFiles: af.checked });\n'
+            '      const r = await api("backup/export", { pass: p1.value, keys: keys.checked, library: lib.checked, memory: mem.checked, usage: use.checked, signIns: si.checked, agentFiles: af.checked });\n'
             "=======\n"
-            "        const body = {\n"
-            "          pass: p1.value,\n"
-            "          keys: keys.checked,\n"
-            "          library: lib.checked,\n"
-            "          memory: mem.checked,\n"
-            "          usage: use.checked,\n"
-            "          signIns: si.checked,\n"
-            "        };\n"
-            "        if (window.bootPrefs?.androidHost === true) {\n"
-            "          const save = await androidHostBackupDownload(body);\n"
-            "          return;\n"
-            "        }\n"
-            '        const r = await api("backup/export", body);\n'
-            ">>>>>>> theirs\n"
-            "      } catch (e) {}\n    };\n};\n",
+            "      const body = {\n"
+            "        pass: p1.value,\n"
+            "        keys: keys.checked,\n"
+            "        library: lib.checked,\n"
+            "        memory: mem.checked,\n"
+            "        usage: use.checked,\n"
+            "        signIns: si.checked,\n"
+            "      };\n"
+            + host_download + desktop_export + ">>>>>>> theirs\n"
+            "    } catch (e) {}\n  };\n};\n",
             encoding="utf-8",
         )
         self.assertEqual(
@@ -367,9 +370,8 @@ class UpstreamSyncTests(unittest.TestCase):
         )
         merged_syncfiles = syncfiles.read_text(encoding="utf-8")
         self.assertNotIn("<<<<<<<", merged_syncfiles)
-        self.assertIn("agentFiles: af.checked", merged_syncfiles)
-        self.assertIn("androidHostBackupDownload(body)", merged_syncfiles)
-        self.assertIn('api("backup/export", body)', merged_syncfiles)
+        self.assertIn("        signIns: si.checked,\n        agentFiles: af.checked,\n      };\n", merged_syncfiles)
+        self.assertIn(host_download + desktop_export, merged_syncfiles)
         self.assertIsNone(sync.merge_android_backup_export_handler(
             "const r = await api(\"backup/export\", {});\n",
             "const r = await api(\"backup/export\", body);\n",
