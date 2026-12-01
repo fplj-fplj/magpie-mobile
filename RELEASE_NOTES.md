@@ -1,3 +1,8 @@
+## Magpie-Mobile 0.1.73-upstream-v0.1.5316（验证候选）
+
+- 上游同步至 [`yetone/magpie` `v0.1.5316`](https://github.com/yetone/magpie/releases/tag/v0.1.5316)（revision `8e6f3bf6`），新增 Infinitary 客户端接入和识别图标。
+- 版本 `0.1.73` / versionCode 74，核心 `0.1.5316-androidhost.4`。完整 Actions 验证、精确版本提交和签名产物核验通过后发布。
+
 ## Magpie-Mobile 0.1.72-upstream-v0.1.5315（已发布）
 
 - 上游同步至 [`yetone/magpie` `v0.1.5315`](https://github.com/yetone/magpie/releases/tag/v0.1.5315)（revision `caa2a82c`），包含 OpenCode/Zen 模型可见性与请求校验更新，以及保留账户单次 5xx 路由修复。

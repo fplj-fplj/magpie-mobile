@@ -2,13 +2,15 @@
 
 把 [usemagpie.ai 的 Magpie](https://github.com/yetone/magpie)（AI 模型网关，MIT）移植为 Android 原生独立 APK：提供后台模型网关、其他 App 接入、应用内聊天与双编辑入口。当前实现范围见 [完整核心与双编辑说明](docs/full-core-dual-editors.md)，长期规划见 [移植计划](plan.md)。
 
-## 当前正式版本：0.1.72-upstream-v0.1.5315
+## 最新上游适配候选：0.1.73-upstream-v0.1.5316
 
-- 上游核心同步至 [`v0.1.5315`](https://github.com/yetone/magpie/releases/tag/v0.1.5315)（revision `caa2a82c`），Android 宿主核心 `0.1.5315-androidhost.4`，应用 versionCode 73。包括 OpenCode/Zen 模型可见性与请求校验更新、保留账户单次 5xx 路由修复，以及 Android 浏览器编辑器对版本化 `boot.js` 的兼容修复。
-- 精确提交 `57cb1fdfe592130ce33d37dbb4e7670198c974fc` 的 [Validation `46732957872`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/46732957872) 与正式构建/发布 [`46736366050`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/46736366050) 全部成功：JVM 1,155 项、Android API 35 模拟器 32 项，失败/错误/跳过均为 0；Go mobile 57 项、AndroidHost 66 项、插件与 race 检查通过。
-- Release [`v0.1.72-upstream-v0.1.5315-57cb1fdf`](https://github.com/fplj-fplj/magpie-mobile/releases/tag/v0.1.72-upstream-v0.1.5315-57cb1fdf) 已成为 Latest，4 个附件齐全。公开 APK 114,437,520 bytes，SHA-256 `680fdbcc2455144eacbc5a33addbd138096a51b1e70c4d7b30a8c5df4fc91e7c`；公开 `.sha256` 和 GitHub asset digest 完全一致。签名证书指纹为固定证书，APK 内 ARM64 核心哈希与 Actions 重建产物一致。详见 [0.1.72 验收记录](docs/bugfixes-0.1.72.md)。
+- 候选同步至 Magpie [`v0.1.5316`](https://github.com/yetone/magpie/releases/tag/v0.1.5316)（revision `8e6f3bf6`），应用 versionCode 74，核心 `0.1.5316-androidhost.4`。上游新增 Infinitary 客户端支持，Android 适配已通过上游 PR 的完整 Validation 和签名候选构建；最终升版提交还需通过同 SHA 验证后发布。
 
-## 前一正式版本：0.1.71-upstream-v0.1.4936
+## 前一正式版本：0.1.72-upstream-v0.1.5315
+
+- Release [`v0.1.72-upstream-v0.1.5315-57cb1fdf`](https://github.com/fplj-fplj/magpie-mobile/releases/tag/v0.1.72-upstream-v0.1.5315-57cb1fdf) 已成为 Latest。公开 APK 为 114,437,520 bytes，SHA-256 `680fdbcc2455144eacbc5a33addbd138096a51b1e70c4d7b30a8c5df4fc91e7c`；签名、公开 checksum、GitHub asset digest 与 ARM64 核心均核对通过。验证细节见 [0.1.72 验收记录](docs/bugfixes-0.1.72.md)。
+
+## 历史正式版本：0.1.71-upstream-v0.1.4936
 
 - 上游核心同步至 [`v0.1.4936`](https://github.com/yetone/magpie/releases/tag/v0.1.4936)（commit `cd6d110e`），Android 宿主核心 `0.1.4936-androidhost.4`，应用 `versionCode = 72`。
 - 最终提交 `b6097dd00e4f576acaad800c89ea19a5180b3a66` 的 GitHub Actions [Validation `45946935424`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/45946935424) 与正式签名发布构建 [`45948834699`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/45948834699) 均成功。JVM 1,155 项，Android API 35 模拟器 32 项，ARM64 capability、Go mobile／AndroidHost、插件和 race 检查通过。Release 已成为 Latest；APK 为 114,973,396 bytes，SHA-256 `1bad55fbac8df9175af939df94c6158e73936143401bf975becc788f47c0a617`，公开下载、checksum 附件和 GitHub digest 一致。详见 [0.1.71 验收记录](docs/bugfixes-0.1.71.md)。
@@ -70,6 +72,7 @@
 
 | 文档 | 内容 |
 | :--- | :--- |
+| [docs/bugfixes-0.1.73.md](docs/bugfixes-0.1.73.md) | 上游同步至 v0.1.5316、Infinitary 客户端与 Android 宿主验收 |
 | [docs/bugfixes-0.1.72.md](docs/bugfixes-0.1.72.md) | 上游稳定版同步至 v0.1.5315、Android 版本化 boot.js 编辑器兼容与 Release 验收 |
 | [docs/bugfixes-0.1.71.md](docs/bugfixes-0.1.71.md) | 上游稳定版同步至 v0.1.4936 与会话面板更新 |
 | [docs/bugfixes-0.1.70.md](docs/bugfixes-0.1.70.md) | 上游稳定版同步至 v0.1.4934 与 Android 宿主适配 |
