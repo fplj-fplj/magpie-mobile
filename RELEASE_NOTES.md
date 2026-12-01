@@ -1,3 +1,9 @@
+## Magpie-Mobile 0.1.72-upstream-v0.1.5315（验证候选）
+
+- 上游同步至 [`yetone/magpie` `v0.1.5315`](https://github.com/yetone/magpie/releases/tag/v0.1.5315)（`caa2a82c`），包含 OpenCode/Zen 模型可见性与请求校验更新，以及保留账户单次 5xx 路由修复。
+- 修复 Android 原生浏览器编辑器无法打开版本化 `boot.js?v=...` 页面的兼容问题；扩展官方加密备份测试以接受上游 `agentFiles` 关闭时缺省或为 false 两种负载。
+- 版本 `0.1.72` / versionCode 73，最终应用版本提交需完成精确 SHA 的 Actions Validation 和签名产物检查后才发布。
+
 ## Magpie-Mobile 0.1.70-upstream-v0.1.4934（上游核心同步至 v0.1.4934）
 
 - 上游核心同步至 [`yetone/magpie` `v0.1.4934`](https://github.com/yetone/magpie/releases/tag/v0.1.4934)（`f834c203`）。官方路由界面现在会显示未出账失败尝试的状态和提供商消息，以及跳过成员的原因；新会话按同一账户合并席位计数。

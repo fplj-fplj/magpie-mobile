@@ -2,9 +2,11 @@
 
 把 [usemagpie.ai 的 Magpie](https://github.com/yetone/magpie)（AI 模型网关，MIT）移植为 Android 原生独立 APK：提供后台模型网关、其他 App 接入、应用内聊天与双编辑入口。当前实现范围见 [完整核心与双编辑说明](docs/full-core-dual-editors.md)，长期规划见 [移植计划](plan.md)。
 
-## 最新上游适配：0.1.71-upstream-v0.1.4936
+## 最新上游适配候选：0.1.72-upstream-v0.1.5315
 
-- 候选锁定上游 Magpie [`v0.1.4936`](https://github.com/yetone/magpie/releases/tag/v0.1.4936)（commit `cd6d110e`），应用 versionCode 72。上游会话面板新增长会话轮数、按需加载及对话文本展示。宿主改动与候选版本仍由 GitHub Actions 完整验证后发布。
+- 候选锁定 Magpie [`v0.1.5315`](https://github.com/yetone/magpie/releases/tag/v0.1.5315)（revision `caa2a82c`），应用 versionCode 73，核心 `0.1.5315-androidhost.4`。上游包含 OpenCode/Zen 模型列表与请求校验更新，以及保留账户遇到单次 5xx 时不移交备用账户的修复。
+- 完整适配 Validation `46725387261` 与签名候选构建 `46725393148` 已通过。最终应用版本提交仍须在同一精确 SHA 上重新运行并核验 Actions 后发布。
+
 
 ## 当前正式版本：0.1.71-upstream-v0.1.4936
 
