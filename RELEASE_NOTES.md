@@ -1,9 +1,9 @@
-## Magpie-Mobile 0.1.75-upstream-v0.1.5320（验证候选）
+## Magpie-Mobile 0.1.75-upstream-v0.1.5321（验证候选）
 
-- 上游同步至 [`yetone/magpie` `v0.1.5320`](https://github.com/yetone/magpie/releases/tag/v0.1.5320)（revision `5bcdf706`）：加入群组成员互审、显示组内回合排名变化、压缩时保持同一模型的选择逻辑，并将图片数量和更多初始任务上下文纳入路由。
+- 上游同步至 [`yetone/magpie` `v0.1.5321`](https://github.com/yetone/magpie/releases/tag/v0.1.5321)（revision 待 PR 核对），并包含 5320 的群组互审、回合排名、图像数量路由和初始任务上下文更新。
 - 修复启动时先公布偏好已就绪、后恢复保存页面与主题造成的短暂状态不一致。
-- GitHub Actions 对 Maven 暂时限流导致的 Gradle 依赖解析失败执行有限重试。
-- 版本 `0.1.75` / versionCode 76，核心 `0.1.5320-androidhost.4`。上游适配 Validation `46759345878` 与签名候选构建 `46759351311` 已全部成功；版本提交和正式签名产物仍须在同一最终 SHA 上通过 Actions 验证后才发布。
+- GitHub Actions 优先使用 Google Cloud 的 Maven Central 镜像，并对暂时限流导致的依赖解析失败执行有限重试。
+- 版本 `0.1.75` / versionCode 76，核心版本由上游适配锁定。最终精确提交必须通过完整 Actions Validation 与签名产物核验后才发布。
 
 ## Magpie-Mobile 0.1.74-upstream-v0.1.5318（验证候选）
 
