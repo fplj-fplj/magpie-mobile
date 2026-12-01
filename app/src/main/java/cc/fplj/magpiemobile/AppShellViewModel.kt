@@ -58,15 +58,17 @@ class AppShellViewModel internal constructor(
     init {
         viewModelScope.launch {
             preferences.state.collect { snapshot ->
-                mutable.update { it.copy(preferences = snapshot) }
                 if (snapshot.ready && !hydrated) {
                     hydrated = true
                     restoredModel = snapshot.value.modelId
-                    mutable.update { it.copy(
-                        page = if (pageTouched) it.page else snapshot.value.page,
-                        theme = if (themeTouched) it.theme else snapshot.value.theme,
+                    mutable.update { current -> current.copy(
+                        preferences = snapshot,
+                        page = if (pageTouched) current.page else snapshot.value.page,
+                        theme = if (themeTouched) current.theme else snapshot.value.theme,
                     ) }
                     if (mutable.value.catalogValid) reconcileSelection()
+                } else {
+                    mutable.update { it.copy(preferences = snapshot) }
                 }
             }
         }

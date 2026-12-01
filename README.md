@@ -4,7 +4,7 @@
 
 ## 最新上游适配候选：0.1.75-upstream-v0.1.5320
 
-- 候选同步至 Magpie [`v0.1.5320`](https://github.com/yetone/magpie/releases/tag/v0.1.5320)（revision `5bcdf706`），应用 versionCode 76，核心 `0.1.5320-androidhost.4`。上游加入群组成员互审、组内回合排名变化、按图片数量路由和更长的初始任务上下文。上游适配 PR 的完整 Actions Validation 与签名候选已通过；升版后的精确提交仍须通过最终验证后才能发布。
+- 候选同步至 Magpie [`v0.1.5320`](https://github.com/yetone/magpie/releases/tag/v0.1.5320)（revision `5bcdf706`），应用 versionCode 76，核心 `0.1.5320-androidhost.4`。上游加入群组成员互审、组内回合排名变化、按图片数量路由和更长的初始任务上下文；修复偏好就绪先于页面/主题恢复的状态竞态。上游适配 PR 的完整 Actions Validation 与签名候选已通过，最终提交上的状态修复正在重新验证。
 
 ## 前一正式版本：0.1.72-upstream-v0.1.5315
 
