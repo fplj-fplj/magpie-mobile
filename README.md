@@ -5,7 +5,7 @@
 ## 最新上游适配候选：0.1.72-upstream-v0.1.5315
 
 - 候选锁定 Magpie [`v0.1.5315`](https://github.com/yetone/magpie/releases/tag/v0.1.5315)（revision `caa2a82c`），应用 versionCode 73，核心 `0.1.5315-androidhost.4`。上游包含 OpenCode/Zen 模型列表与请求校验更新，以及保留账户遇到单次 5xx 时不移交备用账户的修复。
-- 完整适配 Validation `46725387261` 与签名候选构建 `46725393148` 已通过。最终应用版本提交仍须在同一精确 SHA 上重新运行并核验 Actions 后发布。
+- 完整适配 Validation `46725387261` 与签名候选构建 `46725393148` 已通过；版本 `0.1.72` 的精确提交 `75bae2a0` 也已通过 Validation `46729168211` 和签名候选构建 `46729173716`。JVM core＋app 1,155 项、Android API 35 模拟器 32 项均零失败；Go mobile/AndroidHost、官方与社区插件及 race 检查通过。固定签名证书与 APK 中 ARM64 核心哈希匹配。正式 Release 尚未创建。
 
 
 ## 当前正式版本：0.1.71-upstream-v0.1.4936
