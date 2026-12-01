@@ -383,6 +383,56 @@ def merge_android_web_artifact_handler(ours: str, theirs: str) -> str | None:
     return indent + merged + "\n"
 
 
+def merge_android_backup_export_fields(ours: str, theirs: str) -> str | None:
+    sides = {textwrap.dedent(ours).strip(), textwrap.dedent(theirs).strip()}
+    agent_files = (
+        "// AgentFiles: the agents' own settings too (Claude Code's\n"
+        "// settings.json, Codex's config.toml, Pi's settings.json)\n"
+        "AgentFiles bool"
+    )
+    sink = "Sink    string // empty/downloads keeps desktop behavior; app returns only sealed bytes"
+    if not any(agent_files in side for side in sides) or not any(sink in side for side in sides):
+        return None
+    first_line = next((line for line in ours.splitlines() if line.strip()), "")
+    indent = re.match(r"^[ \t]*", first_line).group(0)
+    merged = agent_files + "\n" + sink
+    return textwrap.indent(merged, indent) + "\n"
+
+
+def merge_android_backup_export_handler(ours: str, theirs: str) -> str | None:
+    sides = {textwrap.dedent(ours).strip(), textwrap.dedent(theirs).strip()}
+    legacy = (
+        'const r = await api("backup/export", { pass: p1.value, keys: keys.checked, '
+        'library: lib.checked, memory: mem.checked, usage: use.checked, signIns: si.checked, '
+        'agentFiles: af.checked });'
+    )
+    android = "const save = await androidHostBackupDownload(body);"
+    agent_field = "agentFiles: af.checked,"
+    required_android = (
+        "window.bootPrefs?.androidHost === true",
+        "androidHostBackupDownload(body)",
+        'api("backup/export", body)',
+    )
+    if not any(legacy in side for side in sides):
+        return None
+    desktop_side = next((side for side in sides if all(token in side for token in required_android)), None)
+    if desktop_side is None:
+        return None
+    body_start = desktop_side.find("const body = {")
+    body_end = desktop_side.find("\n      };", body_start)
+    if body_start < 0 or body_end < 0:
+        return None
+    body = desktop_side[body_start:body_end]
+    if agent_field not in body:
+        body += "\n        " + agent_field
+    if android not in desktop_side:
+        return None
+    merged = desktop_side[:body_start] + body + desktop_side[body_end:]
+    first_line = next((line for line in ours.splitlines() if line.strip()), "")
+    indent = re.match(r"^[ \t]*", first_line).group(0)
+    return textwrap.indent(merged, indent) + "\n"
+
+
 def auto_resolve_conflict_file(root: Path, name: str) -> str | None:
     path = APPLIER.safe_path(root, name)
     try:
@@ -410,6 +460,10 @@ def auto_resolve_conflict_file(root: Path, name: str) -> str | None:
             merged = merge_updater_guard(ours, theirs)
         if merged is None and name == "internal/gui/web.go":
             merged = merge_android_web_artifact_handler(ours, theirs)
+        if merged is None and name == "internal/gui/backup.go":
+            merged = merge_android_backup_export_fields(ours, theirs)
+        if merged is None and name == "internal/gui/assets/syncfiles.js":
+            merged = merge_android_backup_export_handler(ours, theirs)
         return merged if merged is not None else match.group(0)
 
     updated = CONFLICT_BLOCK.sub(resolve, text)
@@ -488,6 +542,12 @@ def validate_android_security_surface(sources: dict[str, str]) -> None:
     ):
         if token not in syncfiles:
             raise SyncError("adapted syncfiles.js lost upstream export fields or Android backup routing")
+    # The installed lock predates these additions. When adapting an upstream
+    # revision that carries agent-files backup, preserve that capability while
+    # keeping Android's sealed-download bridge.
+    if "AgentFiles bool" in backup or 'in.Sink == "app"' in backup:
+        if "agentFiles: af.checked" not in syncfiles or "AgentFiles bool" not in backup or 'in.Sink == "app"' not in backup:
+            raise SyncError("adapted backup.go or syncfiles.js lost an upstream or Android backup capability")
 
 
 def create_lock_text(lock: dict[str, str], target_tag: str, target_revision: str, go_version: str) -> str:
