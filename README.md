@@ -8,7 +8,7 @@
 
 ## 下一版候选：0.1.78-upstream-v0.1.5418
 
-- 候选已同步至上游 Magpie [`v0.1.5418`](https://github.com/yetone/magpie/releases/tag/v0.1.5418)，包含机构自有登录成员的路由修复及网关挂起请求模型读取时序修复。原生聊天首屏采用克制的编辑式欢迎区，在线时提供可编辑的提问起点；点击只填入草稿，不会自动发送，窄屏与键盘弹出时隐藏建议以保留空间。Gradle 重试器现可识别 Maven Central HTTP 429，并由 Actions 回归检查。正式发布仍以最终提交的完整 Actions 验证与签名产物核验为准。
+- 候选已同步至上游 Magpie [`v0.1.5418`](https://github.com/yetone/magpie/releases/tag/v0.1.5418)，包含机构自有登录成员的路由修复及网关挂起请求模型读取时序修复。原生聊天首屏采用克制的编辑式欢迎区，在线时提供可编辑的提问起点；点击只填入草稿，不会自动发送，窄屏与键盘弹出时隐藏建议以保留空间。Gradle 重试器现可识别 Maven Central HTTP 429，并由 Actions 回归检查。实现提交 `aad5505cedd9539623dd6af9397a33788908c5d8` 的 GitHub Actions Validation [`46924358364`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/46924358364) 与签名候选构建 [`46924371245`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/46924371245) 全部成功；JVM 1,155 项、Android 模拟器 34 项零失败、错误或跳过，Go/TLS、插件与 race 回归通过。正式 Release 仍等待最终发布提交重新验证和签名核验。
 
 ## 前一正式版本：0.1.76-upstream-v0.1.5326
 

@@ -10,4 +10,6 @@
 
 ## 最终验证与签名产物
 
-待最终版本提交的 GitHub Actions 完整 Validation 和签名构建通过后补录，包括准确提交 SHA、run 链接、JVM/Android/Go 报告统计、APK 签名证书、载荷摘要和公开 Release 校验。
+实现提交 `aad5505cedd9539623dd6af9397a33788908c5d8` 的 GitHub Actions [Validation `46924358364`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/46924358364) 和[签名候选构建 `46924371245`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/46924371245) 均成功。JVM 1,155 项及 Android API 35 x86_64 模拟器 34 项零失败、错误、跳过；Go mobile、AndroidHost、发现/TLS、官方和社区插件及 race 检查通过。Android Go+Bun 运行验收通过，`android-errors.txt` 为空。
+
+签名候选版本为 `0.1.78-upstream-v0.1.5418` / versionCode 79；固定签名证书 SHA-256 为 `dee1d3f485ee17a6184178eaab318d6333fb8b67e7276146a30a03e1f9ee09d6`。APK 中 ARM64 Magpie 核心 SHA-256 `7e358343d1e80eb9c1c1d447a0a0cf045e18477b69121837f13b28a5a32e4ae6` 与 Actions 核心文件摘要一致，Bun 载荷存在且匹配固定摘要。此为实现提交的候选包；正式发布须对最终发布提交重新运行 Validation 和签名构建，并核验公开 Release 附件。
