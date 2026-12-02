@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -29,6 +30,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -282,16 +284,14 @@ fun ChatPanel(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (state.messages.isEmpty() && (!canConnect || selectedModel.isBlank())) {
-                        ChatSetupState(
-                            canConnect = canConnect,
-                            hasSelectedModel = selectedModel.isNotBlank(),
-                            onOpenGateway = onOpenGateway,
-                            onOpenProviders = onOpenProviders,
-                        )
-                    } else {
-                        EmptyState("想聊些什么？", "写下第一个问题，或从历史会话继续。")
-                    }
+                    ChatSetupState(
+                        canConnect = canConnect,
+                        hasSelectedModel = selectedModel.isNotBlank(),
+                        showSuggestions = !compactChrome,
+                        onSuggestionSelected = viewModel::editDraft,
+                        onOpenGateway = onOpenGateway,
+                        onOpenProviders = onOpenProviders,
+                    )
                 }
             } else {
                 Spacer(Modifier.weight(1f))
@@ -389,9 +389,12 @@ fun ChatPanel(
 
 /** A calm, actionable first-run state; the user never has to guess why Send is unavailable. */
 @Composable
-private fun ChatSetupState(
+@OptIn(ExperimentalLayoutApi::class)
+internal fun ChatSetupState(
     canConnect: Boolean,
     hasSelectedModel: Boolean,
+    showSuggestions: Boolean,
+    onSuggestionSelected: (String) -> Unit,
     onOpenGateway: () -> Unit,
     onOpenProviders: () -> Unit,
 ) {
@@ -423,11 +426,29 @@ private fun ChatSetupState(
             when {
                 !canConnect -> "连接网关并读取模型目录后，即可在这里发起对话。"
                 !hasSelectedModel -> "模型目录已就绪；选择模型后就可以开始。"
-                else -> "写下第一个问题，或从历史会话继续。"
+                else -> "选一个起点，内容会放进输入框供你修改。"
             },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        if (canConnect && hasSelectedModel && showSuggestions) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(UiSpacing.tiny, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(UiSpacing.tiny),
+            ) {
+                listOf(
+                    "把这段文字总结成要点",
+                    "用简单的话解释一个复杂概念",
+                    "帮我起草一封邮件",
+                ).forEachIndexed { index, prompt ->
+                    SuggestionChip(
+                        onClick = { onSuggestionSelected(prompt) },
+                        label = { Text(prompt, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        modifier = Modifier.testTag("chat-suggestion-$index"),
+                    )
+                }
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(UiSpacing.small)) {
             if (!canConnect) {
                 TextButton(onClick = onOpenGateway) { Text("网关管理") }

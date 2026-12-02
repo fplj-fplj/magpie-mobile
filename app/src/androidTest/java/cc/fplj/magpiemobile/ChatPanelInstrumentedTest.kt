@@ -75,6 +75,28 @@ class ChatPanelInstrumentedTest {
         }
     }
 
+    @Test fun suggestedConversationPromptFillsDraftWithoutSending() {
+        val selectedPrompt = mutableStateOf("")
+        compose.setContent {
+            MagpieTheme(darkTheme = false) {
+                Surface(Modifier.fillMaxSize()) {
+                    ChatSetupState(
+                        canConnect = true,
+                        hasSelectedModel = true,
+                        showSuggestions = true,
+                        onSuggestionSelected = { selectedPrompt.value = it },
+                        onOpenGateway = {},
+                        onOpenProviders = {},
+                    )
+                }
+            }
+        }
+
+        compose.onNodeWithTag("chat-suggestion-0").assertIsDisplayed().performClick()
+        compose.waitForIdle()
+        assertEquals("把这段文字总结成要点", selectedPrompt.value)
+    }
+
     @Test fun landscapeCompactMenuCanCreateAndSwitchHistoryWithoutAGateway() {
         withPanel { model, _ ->
             compose.onNodeWithTag("chat-model-selector").assertIsNotEnabled()

@@ -1,3 +1,10 @@
+## Magpie-Mobile 0.1.78-upstream-v0.1.5418（验证候选）
+
+- 上游核心同步至 [`yetone/magpie` `v0.1.5418`](https://github.com/yetone/magpie/releases/tag/v0.1.5418)，Android 宿主核心 `0.1.5418-androidhost.4`；修复机构自有登录成员可能被错误关闭，以及尚未读取模型的挂起请求使用错误模型的问题。
+- 聊天空状态改为温暖、克制的编辑式欢迎区。模型和网关就绪后显示三个提问起点，点击后填充可编辑草稿，不自动发送；小屏与键盘布局隐藏建议并保留输入空间。沿用暖纸色、霞鹜文楷和现有 RikkaHub 页面结构。
+- 修复 Gradle 重试器漏识别 Maven Central `HTTP response code: 429` 的缺陷，增加由 GitHub Actions 执行的重试回归检查。
+- 应用版本 `0.1.78` / versionCode 79。最终提交、全量 Validation、签名构建、APK 摘要与 Release 状态待验收后补录。
+
 ## Magpie-Mobile 0.1.77-upstream-v0.1.5336（已发布）
 
 - 上游核心同步至 [`yetone/magpie` `v0.1.5336`](https://github.com/yetone/magpie/releases/tag/v0.1.5336)（revision `8913c773`），提供按模型配置专属代理的能力。

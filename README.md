@@ -6,6 +6,10 @@
 
 - Release [`v0.1.77-upstream-v0.1.5336-67751f5a`](https://github.com/fplj-fplj/magpie-mobile/releases/tag/v0.1.77-upstream-v0.1.5336-67751f5a) 已成为 Latest。上游 Magpie `v0.1.5336` 新增单模型专属代理设置；聊天页采用连续阅读布局，首次使用状态提供网关和模型配置直达入口。最终提交 `67751f5a7abff357f08743cbc53b0e5a7130f880` 的 Validation [`46812011771`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/46812011771) 与正式发布构建 [`46851288236`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/46851288236) 均成功。JVM 1,155 项、Android API 35 模拟器 33 项零失败／错误／跳过，Go/TLS、插件、race 与 Android Go/Bun 检查通过。签名 APK 为 114,572,548 bytes，SHA-256 `1a62f4c78efda7e50f2ed28ab2cb3cb55aa330472c5e88f60bb4dc82a32891db`，公开 APK、正式 build artifact、checksum 和 GitHub digest 一致；固定签名证书及应用版本均已核对。详见 [0.1.77 验收记录](docs/bugfixes-0.1.77.md)。
 
+## 下一版候选：0.1.78-upstream-v0.1.5418
+
+- 候选已同步至上游 Magpie [`v0.1.5418`](https://github.com/yetone/magpie/releases/tag/v0.1.5418)，包含机构自有登录成员的路由修复及网关挂起请求模型读取时序修复。原生聊天首屏采用克制的编辑式欢迎区，在线时提供可编辑的提问起点；点击只填入草稿，不会自动发送，窄屏与键盘弹出时隐藏建议以保留空间。Gradle 重试器现可识别 Maven Central HTTP 429，并由 Actions 回归检查。正式发布仍以最终提交的完整 Actions 验证与签名产物核验为准。
+
 ## 前一正式版本：0.1.76-upstream-v0.1.5326
 
 - Release [`v0.1.76-upstream-v0.1.5326-932095b7`](https://github.com/fplj-fplj/magpie-mobile/releases/tag/v0.1.76-upstream-v0.1.5326-932095b7) 已成为 Latest。上游新增 ZCode 对话 transcript 导入以供记忆学习，并包含 5320 至 5325 的功能和修复。最终提交 `932095b7730d84e06023b483a771a331d01f42bd` 的 Validation [`46780516493`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/46780516493) 与正式构建/发布 [`46783105538`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/46783105538) 全部成功；JVM 1,155 项、Android 模拟器 32 项零失败／错误／跳过，Go/TLS、官方与社区插件、race 及 Android Go/Bun 测试通过。公开 APK 为 114,500,404 bytes，SHA-256 `c409c3986f484efc5f9fee57e4cec9f59079b5969188babf7f403b6d401215f8`，与签名候选、公开 checksum 和 GitHub asset digest 一致。详见 [0.1.76 验收记录](docs/bugfixes-0.1.76.md)。
