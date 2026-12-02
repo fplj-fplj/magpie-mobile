@@ -325,10 +325,10 @@ class UpstreamSyncTests(unittest.TestCase):
         self.assertIn('return false, "android-host"', merged)
         self.assertIn('return true, "container"', merged)
         self.assertIn("containerKept() || (!mobilepolicy.FullAdmin && !agentsHereKept())", merged)
-        self.assertIn(
-            '\tif containerKept() {\n\t\treturn true, "container"\n\t}\n'
-            '\tif !agentsHere() { return true, "no-agents" }',
+        self.assertRegex(
             merged,
+            r'if containerKept\(\) \{\s+return true, "container"\s+\}\s+'
+            r'if !agentsHere\(\) \{ return true, "no-agents" \}',
         )
 
     def test_android_web_handler_keeps_artifact_routes_inside_session_proof(self):
