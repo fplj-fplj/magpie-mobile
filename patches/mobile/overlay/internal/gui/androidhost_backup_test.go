@@ -468,20 +468,11 @@ func TestAndroidHostBackupBrowserDownloadAndFailureHandling(t *testing.T) {
 		t.Fatal(err)
 	}
 	app, err := fs.ReadFile(staticFS(), "app.js")
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || len(app) == 0 {
+		t.Fatal("the official page's application script is missing", err)
 	}
-	// Exercise the real syncBar too: its error callback queries the current
-	// editor-error node, so a fixture that invents a new node would hide bugs.
-	start := bytes.Index(app, []byte("function syncBar(ed, err, ...tools) {"))
-	if start < 0 {
-		t.Fatal("the official page's syncBar was not found")
-	}
-	end := bytes.Index(app[start:], []byte("\n}\n"))
-	if end < 0 {
-		t.Fatal("the official page's syncBar terminator was not found")
-	}
-	source = append(append([]byte(nil), app[start:start+end+3]...), source...)
+	// Run the whole lazy-loaded module so its local syncBar compatibility
+	// helper is exercised along with the real export and download flow.
 	command := exec.Command(node, "-e", androidBackupBrowserHarness)
 	command.Stdin = bytes.NewReader(source)
 	if output, err := command.CombinedOutput(); err != nil {
