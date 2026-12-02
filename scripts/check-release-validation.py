@@ -120,11 +120,15 @@ def check_run_identity(run, repository, sha, workflow_id):
 
 def latest_run(api, base, repository, sha, workflow_id):
     candidates = []
-    for run in all_pages(api, base + "/actions/workflows/validate.yml/runs", "workflow_runs",
-                         {"head_sha": sha}):
+    # The Actions workflow-runs endpoint has intermittently returned an empty
+    # list for head_sha even when the exact run is present. Read the bounded
+    # recent run history and filter the full commit SHA locally instead of
+    # letting that server-side filter incorrectly block a verified release.
+    for run in all_pages(api, base + "/actions/workflows/validate.yml/runs", "workflow_runs"):
         # A PR run (including one with an identical workflow name/SHA) is not a
         # trusted push/manual verification of the release repository.
         if (run.get("event") not in TRUSTED_EVENTS or
+                run.get("head_sha") != sha or
                 not same_repository(run.get("repository"), repository) or
                 not same_repository(run.get("head_repository"), repository)):
             continue

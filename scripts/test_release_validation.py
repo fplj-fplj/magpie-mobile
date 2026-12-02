@@ -62,8 +62,8 @@ class FakeApi:
         if path == BASE + "/actions/workflows/validate.yml":
             return copy.deepcopy(self.workflow)
         if path == RUNS_PATH:
-            if params["head_sha"] != SHA:
-                raise AssertionError("Run search must be restricted to the exact release SHA")
+            if "head_sha" in params:
+                raise AssertionError("GitHub head_sha search is unreliable; filter exact commits locally")
             if params["page"] == 1:
                 self.listings += 1
             records = self.final_runs if self.listings > 1 and self.final_runs is not None else self.runs
@@ -100,6 +100,15 @@ class ReleaseValidationTest(unittest.TestCase):
         record = run_record()
         record["event"] = "workflow_dispatch"
         self.verify(FakeApi(runs=[record]))
+
+    def test_unfiltered_run_listing_selects_exact_sha_locally(self):
+        other = run_record(9)
+        other["head_sha"] = "b" * 40
+        api = FakeApi(runs=[other, run_record()])
+        self.verify(api)
+        run_requests = [params for path, params in api.calls if path == RUNS_PATH]
+        self.assertTrue(run_requests)
+        self.assertNotIn("head_sha", run_requests[0])
 
     def test_wrong_commit_workflow_id_or_path_cannot_publish(self):
         for key, wrong in (("head_sha", "b" * 40), ("workflow_id", 999),
