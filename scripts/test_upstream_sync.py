@@ -291,19 +291,27 @@ class UpstreamSyncTests(unittest.TestCase):
         gatewaymode = self.repo / "internal/gui/gatewaymode.go"
         gatewaymode.parent.mkdir(parents=True, exist_ok=True)
         gatewaymode.write_text(
-            "package gui\nfunc gatewayMode() {\n"
+            "package gui\nfunc gatewayMode(web bool) (bool, string) {\n"
+            "\tif !web { return false, \"\" }\n"
+            "\tswitch m := settings.Shared().GatewayMode; m { case \"on\", \"off\": return m == \"on\", m }\n"
+            "\tif WebGateway.Load() { return true, \"flag\" }\n"
             "<<<<<<< ours\n"
             '\tif mobilepolicy.FullAdmin {\n\t\treturn false, "android-host"\n\t}\n'
             "=======\n"
             '\tif containerKept() {\n\t\treturn true, "container"\n\t}\n'
             ">>>>>>> theirs\n"
-            "}\nfunc ownSessionsOff() {\n"
+            "\t}\n"  # A stale close from outside the upstream conflict hunk.
+            "\tif !agentsHere() { return true, \"no-agents\" }\n"
+            "\treturn false, \"\"\n"
+            "}\nfunc ownSessionsOff() bool {\n"
+            "\ton := false\n\tif webPage.Load() {\n\t\tswitch settings.Shared().GatewayMode {\n"
+            "\t\tcase \"on\": on = true\n\t\tcase \"off\":\n\t\tdefault:\n"
             "<<<<<<< ours\n"
             "\t\ton = WebGateway.Load() || (!mobilepolicy.FullAdmin && !agentsHereKept())\n"
             "=======\n"
             "\t\ton = WebGateway.Load() || containerKept() || !agentsHereKept()\n"
             ">>>>>>> theirs\n"
-            "}\n",
+            "\t\t}\n\t}\n\townTurned(on)\n\treturn on\n}\n",
             encoding="utf-8",
         )
         self.assertEqual(
@@ -312,9 +320,16 @@ class UpstreamSyncTests(unittest.TestCase):
         )
         merged = gatewaymode.read_text(encoding="utf-8")
         self.assertNotIn("<<<<<<<", merged)
+        self.assertNotIn("=======", merged)
+        self.assertNotIn(">>>>>>>", merged)
         self.assertIn('return false, "android-host"', merged)
         self.assertIn('return true, "container"', merged)
         self.assertIn("containerKept() || (!mobilepolicy.FullAdmin && !agentsHereKept())", merged)
+        self.assertIn(
+            'if containerKept() {\n\t\treturn true, "container"\n\t}\n'
+            '\tif !agentsHere() { return true, "no-agents" }',
+            merged,
+        )
 
     def test_android_web_handler_keeps_artifact_routes_inside_session_proof(self):
         web = self.repo / "internal/gui/web.go"

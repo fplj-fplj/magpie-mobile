@@ -473,6 +473,68 @@ def merge_android_gateway_mode(ours: str, theirs: str) -> str | None:
     return None
 
 
+def normalize_android_gateway_mode(text: str) -> str:
+    """Rebuild gateway policy functions after conflict resolution.
+
+    Upstream has changed the surrounding conditions over time. Merging only
+    the marked lines can leave a brace from either side outside the conflict
+    hunk, so replace each complete function using the current policy rules.
+    """
+    gateway_mode = '''func gatewayMode(web bool) (bool, string) {
+	if !web {
+		return false, ""
+	}
+	switch m := settings.Shared().GatewayMode; m {
+	case "on", "off":
+		return m == "on", m
+	}
+	if WebGateway.Load() {
+		return true, "flag"
+	}
+	if mobilepolicy.FullAdmin {
+		return false, "android-host"
+	}
+	if containerKept() {
+		return true, "container"
+	}
+	if !agentsHere() {
+		return true, "no-agents"
+	}
+	return false, ""
+}'''
+    own_sessions = '''func ownSessionsOff() bool {
+	on := false
+	if webPage.Load() {
+		switch settings.Shared().GatewayMode {
+		case "on":
+			on = true
+		case "off":
+		default:
+			on = WebGateway.Load() || containerKept() || (!mobilepolicy.FullAdmin && !agentsHereKept())
+		}
+	}
+	ownTurned(on)
+	return on
+}'''
+    text, gateway_count = re.subn(
+        r"func gatewayMode\(web bool\) \(bool, string\) \{.*?\n\}",
+        lambda _: gateway_mode,
+        text,
+        count=1,
+        flags=re.S,
+    )
+    text, own_count = re.subn(
+        r"func ownSessionsOff\(\) bool \{.*?\n\}",
+        lambda _: own_sessions,
+        text,
+        count=1,
+        flags=re.S,
+    )
+    if gateway_count != 1 or own_count != 1:
+        raise SyncError("cannot normalize Android gateway-mode policy functions")
+    return text
+
+
 def auto_resolve_conflict_file(root: Path, name: str) -> str | None:
     path = APPLIER.safe_path(root, name)
     try:
@@ -509,6 +571,8 @@ def auto_resolve_conflict_file(root: Path, name: str) -> str | None:
         return merged if merged is not None else match.group(0)
 
     updated = CONFLICT_BLOCK.sub(resolve, text)
+    if name == "internal/gui/gatewaymode.go":
+        updated = normalize_android_gateway_mode(updated)
     if updated == text:
         return None
     atomic_write(path, updated.encode("utf-8"), path.stat().st_mode & 0o777)
