@@ -59,6 +59,22 @@ class ChatPanelInstrumentedTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val device = UiDevice.getInstance(instrumentation)
 
+    @Test fun offlineEmptyChatExplainsSetupAndOpensRelevantPages() {
+        val gatewayOpens = AtomicInteger()
+        val providerOpens = AtomicInteger()
+        withPanel(
+            onOpenGateway = { gatewayOpens.incrementAndGet() },
+            onOpenProviders = { providerOpens.incrementAndGet() },
+        ) { _, _ ->
+            compose.onNodeWithText("先连接你的模型服务").assertIsDisplayed()
+            compose.onNodeWithText("网关管理").assertIsDisplayed().performClick()
+            compose.onNodeWithText("模型提供商").assertIsDisplayed().performClick()
+            assertEquals(1, gatewayOpens.get())
+            assertEquals(1, providerOpens.get())
+            screenshot("chat-first-run-setup.png")
+        }
+    }
+
     @Test fun landscapeCompactMenuCanCreateAndSwitchHistoryWithoutAGateway() {
         withPanel { model, _ ->
             compose.onNodeWithTag("chat-model-selector").assertIsNotEnabled()
@@ -201,6 +217,8 @@ class ChatPanelInstrumentedTest {
         failedTurns: Int = 0,
         otherConversation: Boolean = false,
         landscape: Boolean = true,
+        onOpenGateway: () -> Unit = {},
+        onOpenProviders: () -> Unit = {},
         block: (ChatViewModel, ChatRepository) -> Unit,
     ) {
         dismissEmulatorLauncherAnr()
@@ -267,6 +285,8 @@ class ChatPanelInstrumentedTest {
                             canConnect = false,
                             catalogSession = null,
                             providerBusy = false,
+                            onOpenGateway = onOpenGateway,
+                            onOpenProviders = onOpenProviders,
                         )
                     }
                 }

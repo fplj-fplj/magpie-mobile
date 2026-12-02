@@ -65,6 +65,8 @@ fun ChatPanel(
     canConnect: Boolean,
     catalogSession: ProviderSessionKey?,
     providerBusy: Boolean,
+    onOpenGateway: () -> Unit = {},
+    onOpenProviders: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -280,7 +282,16 @@ fun ChatPanel(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     contentAlignment = Alignment.Center,
                 ) {
-                    EmptyState("想聊些什么？", "写下第一个问题，或从历史会话继续。")
+                    if (state.messages.isEmpty() && (!canConnect || selectedModel.isBlank())) {
+                        ChatSetupState(
+                            canConnect = canConnect,
+                            hasSelectedModel = selectedModel.isNotBlank(),
+                            onOpenGateway = onOpenGateway,
+                            onOpenProviders = onOpenProviders,
+                        )
+                    } else {
+                        EmptyState("想聊些什么？", "写下第一个问题，或从历史会话继续。")
+                    }
                 }
             } else {
                 Spacer(Modifier.weight(1f))
@@ -373,6 +384,56 @@ fun ChatPanel(
             onDismiss = { historyOpen = false },
             viewModel = viewModel,
         )
+    }
+}
+
+/** A calm, actionable first-run state; the user never has to guess why Send is unavailable. */
+@Composable
+private fun ChatSetupState(
+    canConnect: Boolean,
+    hasSelectedModel: Boolean,
+    onOpenGateway: () -> Unit,
+    onOpenProviders: () -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = UiSpacing.card),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(UiSpacing.small),
+    ) {
+        Surface(
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.primaryContainer,
+        ) {
+            Text(
+                "聊",
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+        }
+        Text(
+            when {
+                !canConnect -> "先连接你的模型服务"
+                !hasSelectedModel -> "选择一个模型开始对话"
+                else -> "想聊些什么？"
+            },
+            style = MaterialTheme.typography.titleLarge,
+        )
+        Text(
+            when {
+                !canConnect -> "连接网关并读取模型目录后，即可在这里发起对话。"
+                !hasSelectedModel -> "模型目录已就绪；选择模型后就可以开始。"
+                else -> "写下第一个问题，或从历史会话继续。"
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(UiSpacing.small)) {
+            if (!canConnect) {
+                TextButton(onClick = onOpenGateway) { Text("网关管理") }
+            }
+            TextButton(onClick = onOpenProviders) { Text("模型提供商") }
+        }
     }
 }
 
@@ -492,45 +553,38 @@ private fun AssistantBubble(
 ) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
         Column(
-            modifier = Modifier.fillMaxWidth(0.94f),
-            verticalArrangement = Arrangement.spacedBy(UiSpacing.small),
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(UiSpacing.tiny),
         ) {
             ReasoningCard(
                 reasoning = reasoning,
                 streaming = streaming && text.isBlank(),
                 stateKey = stateKey,
             )
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            Column(
+                modifier = Modifier.padding(vertical = UiSpacing.tiny),
+                verticalArrangement = Arrangement.spacedBy(UiSpacing.small),
             ) {
-                Column(
-                    modifier = Modifier.padding(horizontal = UiSpacing.medium, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(UiSpacing.small),
-                ) {
+                Text(
+                    if (streaming) "Magpie · 正在回答" else "Magpie",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                SelectionContainer {
                     Text(
-                        if (streaming) "Magpie · 正在回答" else "Magpie",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
+                        text.ifBlank { "（空回复）" },
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.semantics {
+                            if (streaming) liveRegion = LiveRegionMode.Polite
+                        },
                     )
-                    SelectionContainer {
-                        Text(
-                            text.ifBlank { "（空回复）" },
-                            style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.semantics {
-                                if (streaming) liveRegion = LiveRegionMode.Polite
-                            },
-                        )
-                    }
-                    if (footer.isNotBlank()) {
-                        Text(
-                            footer,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                }
+                if (footer.isNotBlank()) {
+                    Text(
+                        footer,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
         }

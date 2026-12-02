@@ -6,6 +6,12 @@
 
 - Release [`v0.1.76-upstream-v0.1.5326-932095b7`](https://github.com/fplj-fplj/magpie-mobile/releases/tag/v0.1.76-upstream-v0.1.5326-932095b7) 已成为 Latest。上游新增 ZCode 对话 transcript 导入以供记忆学习，并包含 5320 至 5325 的功能和修复。最终提交 `932095b7730d84e06023b483a771a331d01f42bd` 的 Validation [`46780516493`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/46780516493) 与正式构建/发布 [`46783105538`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/46783105538) 全部成功；JVM 1,155 项、Android 模拟器 32 项零失败／错误／跳过，Go/TLS、官方与社区插件、race 及 Android Go/Bun 测试通过。公开 APK 为 114,500,404 bytes，SHA-256 `c409c3986f484efc5f9fee57e4cec9f59079b5969188babf7f403b6d401215f8`，与签名候选、公开 checksum 和 GitHub asset digest 一致。详见 [0.1.76 验收记录](docs/bugfixes-0.1.76.md)。
 
+## 当前候选：0.1.77-upstream-v0.1.5336
+
+- 同步 Magpie `v0.1.5336`（revision `8913c77330d1b4e9181e615f667774e6b81b2a24`），包含模型单独代理配置功能；上游适配 PR #30 已完成完整 Actions 验证。
+- 聊天页改为连续、舒展的阅读布局；首次使用时会解释网关／模型状态，并可直接跳到对应配置页。消息输入区去掉重复描边，沿用暖纸色与霞鹜文楷屏幕阅读版。
+- 正式发布前须在最终提交上完成完整 GitHub Actions 验证及签名 APK 核对。详见 [0.1.77 验收记录](docs/bugfixes-0.1.77.md)。
+
 ## 前一正式版本：0.1.72-upstream-v0.1.5315
 
 - Release [`v0.1.72-upstream-v0.1.5315-57cb1fdf`](https://github.com/fplj-fplj/magpie-mobile/releases/tag/v0.1.72-upstream-v0.1.5315-57cb1fdf) 已成为 Latest。公开 APK 为 114,437,520 bytes，SHA-256 `680fdbcc2455144eacbc5a33addbd138096a51b1e70c4d7b30a8c5df4fc91e7c`；签名、公开 checksum、GitHub asset digest 与 ARM64 核心均核对通过。验证细节见 [0.1.72 验收记录](docs/bugfixes-0.1.72.md)。

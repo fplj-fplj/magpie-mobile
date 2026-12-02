@@ -275,6 +275,8 @@ fun Dashboard(
                         canConnect = catalogSession != null,
                         catalogSession = catalogSession,
                         providerBusy = providerBusy,
+                        onOpenGateway = { appShell.selectPage(AppPage.GATEWAY) },
+                        onOpenProviders = { appShell.selectPage(AppPage.PROVIDERS) },
                         modifier = Modifier.widthIn(max = UiSpacing.contentWidth).fillMaxSize()
                             .padding(horizontal = UiSpacing.medium, vertical = UiSpacing.small),
                     )
