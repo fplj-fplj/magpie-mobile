@@ -1,8 +1,8 @@
-## Magpie-Mobile 0.1.77-upstream-v0.1.5336（验证候选）
+## Magpie-Mobile 0.1.77-upstream-v0.1.5336（已发布）
 
 - 上游核心同步至 [`yetone/magpie` `v0.1.5336`](https://github.com/yetone/magpie/releases/tag/v0.1.5336)（revision `8913c773`），提供按模型配置专属代理的能力。
 - 聊天页采用无回复卡片的连续阅读布局，首次使用状态明确指出网关或模型配置问题并提供直达入口；输入区沿用暖纸色和霞鹜文楷，减少嵌套描边。
-- Android 应用版本 `0.1.77`、versionCode 78，核心 `0.1.5336-androidhost.4`。只有最终提交完整验证且签名产物核对通过后才发布。
+- Android 应用版本 `0.1.77`、versionCode 78，核心 `0.1.5336-androidhost.4`。最终提交 `67751f5a7abff357f08743cbc53b0e5a7130f880` 的 Validation `46812011771`、签名构建及发布 `46851288236` 全部成功。JVM 1,155 项、Android 模拟器 33 项和 Go／TLS／插件／race 回归全部通过；Release `v0.1.77-upstream-v0.1.5336-67751f5a` 已成为 Latest。正式 APK 114,572,548 bytes，SHA-256 `1a62f4c78efda7e50f2ed28ab2cb3cb55aa330472c5e88f60bb4dc82a32891db`，签名证书、版本、正式 Actions artifact、公开下载、checksum 与 GitHub digest 均核对一致。
 
 ## Magpie-Mobile 0.1.76-upstream-v0.1.5326（已发布）
 
