@@ -467,6 +467,10 @@ func TestAndroidHostBackupBrowserDownloadAndFailureHandling(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	app, err := fs.ReadFile(staticFS(), "app.js")
+	if err != nil || len(app) == 0 {
+		t.Fatal("the official page's application script is missing", err)
+	}
 	// Run the whole lazy-loaded module so its local syncBar compatibility
 	// helper is exercised along with the real export and download flow.
 	command := exec.Command(node, "-e", androidBackupBrowserHarness)
