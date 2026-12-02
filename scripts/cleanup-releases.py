@@ -143,7 +143,16 @@ def cleanup_releases(api, repository, keep_tags, *, apply=False, confirmation=No
 
     base = "/repos/" + repository
     latest = current_latest(api, base)
-    protected, to_delete = cleanup_plan(all_releases(api, base), latest, keep_tags)
+    releases = all_releases(api, base)
+    latest_id = object_id(latest)
+    if not any(object_id(release) == latest_id for release in releases):
+        latest_tag = valid_tag(latest)
+        if any(valid_tag(release) == latest_tag for release in releases):
+            raise CleanupError("Release listing has a different object for the current Latest tag")
+        # The paginated Release list can lag /releases/latest. Protect the
+        # canonical Latest object so harmless index lag does not block cleanup.
+        releases.append(latest)
+    protected, to_delete = cleanup_plan(releases, latest, keep_tags)
     for release in protected:
         output(f"KEEP   {valid_tag(release)} ({object_id(release)})")
     for release in to_delete:

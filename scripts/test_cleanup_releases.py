@@ -28,6 +28,7 @@ def release(release_id, tag, draft=False, prerelease=False):
 class FakeApi:
     def __init__(self, releases, latest_id=None):
         self.releases = copy.deepcopy(releases)
+        self.listed_releases = copy.deepcopy(releases)
         self.latest_id = latest_id
         self.calls = []
 
@@ -42,7 +43,7 @@ class FakeApi:
             page = int(parse_qs(parsed.query)["page"][0])
             per_page = int(parse_qs(parsed.query)["per_page"][0])
             start = (page - 1) * per_page
-            return copy.deepcopy(self.releases[start:start + per_page])
+            return copy.deepcopy(self.listed_releases[start:start + per_page])
         if method == "GET" and route.startswith(BASE + "/releases/"):
             release_id = int(route.rsplit("/", 1)[1])
             return copy.deepcopy(next(
@@ -77,6 +78,14 @@ class ReleaseCleanupTest(unittest.TestCase):
         self.assertEqual([1], [item["id"] for item in planned])
         self.assertFalse(any(method == "DELETE" for method, _ in api.calls))
         self.assertTrue(any(line.startswith("DRY RUN:") for line in lines))
+
+    def test_canonical_latest_is_protected_when_release_listing_lags(self):
+        api = FakeApi(self.releases, latest_id=3)
+        api.listed_releases = api.listed_releases[:-1]
+        (protected, planned), _ = self.run_cleanup(api)
+        self.assertEqual([2, 3], [item["id"] for item in protected])
+        self.assertEqual([1], [item["id"] for item in planned])
+        self.assertFalse(any(method == "DELETE" for method, _ in api.calls))
 
     def test_apply_requires_exact_confirmation_before_api_calls(self):
         for confirmation in (None, "delete", "DELETE RELEASE OBJECTS "):
