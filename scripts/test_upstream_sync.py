@@ -326,7 +326,7 @@ class UpstreamSyncTests(unittest.TestCase):
         self.assertIn('return true, "container"', merged)
         self.assertIn("containerKept() || (!mobilepolicy.FullAdmin && !agentsHereKept())", merged)
         self.assertIn(
-            'if containerKept() {\n\t\treturn true, "container"\n\t}\n'
+            '\tif containerKept() {\n\t\treturn true, "container"\n\t}\n'
             '\tif !agentsHere() { return true, "no-agents" }',
             merged,
         )
