@@ -439,6 +439,40 @@ def merge_android_backup_export_handler(ours: str, theirs: str) -> str | None:
     return host[:insert_at] + body["field"] + "agentFiles: af.checked,\n" + host[insert_at:]
 
 
+def merge_android_gateway_mode(ours: str, theirs: str) -> str | None:
+    """Keep Android's native-host policy while honoring upstream containers."""
+    sides = (textwrap.dedent(ours).strip(), textwrap.dedent(theirs).strip())
+    joined = "\n".join(sides)
+    first_line = next((line for line in (*ours.splitlines(), *theirs.splitlines()) if line.strip()), "")
+    if not first_line:
+        return None
+    indent = re.match(r"^[ \t]*", first_line).group(0)
+
+    if "mobilepolicy.FullAdmin" in joined and "containerKept()" in joined and "android-host" in joined:
+        merged = (
+            'if mobilepolicy.FullAdmin {\n'
+            '\treturn false, "android-host"\n'
+            '}\n'
+            'if containerKept() {\n'
+            '\treturn true, "container"\n'
+            '}'
+        )
+        return textwrap.indent(merged, indent) + "\n"
+
+    ours_assignment = next((line.strip() for line in ours.splitlines() if re.match(r"\s*on\s*=", line)), "")
+    theirs_assignment = next((line.strip() for line in theirs.splitlines() if re.match(r"\s*on\s*=", line)), "")
+    if (
+        "mobilepolicy.FullAdmin" in joined
+        and "containerKept()" in joined
+        and "WebGateway.Load()" in joined
+        and ours_assignment.startswith("on =")
+        and theirs_assignment.startswith("on =")
+    ):
+        merged = "on = WebGateway.Load() || containerKept() || (!mobilepolicy.FullAdmin && !agentsHereKept())"
+        return indent + merged + "\n"
+    return None
+
+
 def auto_resolve_conflict_file(root: Path, name: str) -> str | None:
     path = APPLIER.safe_path(root, name)
     try:
@@ -470,6 +504,8 @@ def auto_resolve_conflict_file(root: Path, name: str) -> str | None:
             merged = merge_android_backup_export_fields(ours, theirs)
         if merged is None and name == "internal/gui/assets/syncfiles.js":
             merged = merge_android_backup_export_handler(ours, theirs)
+        if merged is None and name == "internal/gui/gatewaymode.go":
+            merged = merge_android_gateway_mode(ours, theirs)
         return merged if merged is not None else match.group(0)
 
     updated = CONFLICT_BLOCK.sub(resolve, text)

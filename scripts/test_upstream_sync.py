@@ -287,6 +287,35 @@ class UpstreamSyncTests(unittest.TestCase):
         merged_updater = updater.read_text(encoding="utf-8")
         self.assertLess(merged_updater.index("if mobilepolicy.Enabled"), merged_updater.index("u.behind"))
 
+    def test_android_gateway_mode_keeps_host_policy_and_container_mode(self):
+        gatewaymode = self.repo / "internal/gui/gatewaymode.go"
+        gatewaymode.parent.mkdir(parents=True, exist_ok=True)
+        gatewaymode.write_text(
+            "package gui\nfunc gatewayMode() {\n"
+            "<<<<<<< ours\n"
+            '\tif mobilepolicy.FullAdmin {\n\t\treturn false, "android-host"\n\t}\n'
+            "=======\n"
+            '\tif containerKept() {\n\t\treturn true, "container"\n\t}\n'
+            ">>>>>>> theirs\n"
+            "}\nfunc ownSessionsOff() {\n"
+            "<<<<<<< ours\n"
+            "\t\ton = WebGateway.Load() || (!mobilepolicy.FullAdmin && !agentsHereKept())\n"
+            "=======\n"
+            "\t\ton = WebGateway.Load() || containerKept() || !agentsHereKept()\n"
+            ">>>>>>> theirs\n"
+            "}\n",
+            encoding="utf-8",
+        )
+        self.assertEqual(
+            "internal/gui/gatewaymode.go",
+            sync.auto_resolve_conflict_file(self.repo, "internal/gui/gatewaymode.go"),
+        )
+        merged = gatewaymode.read_text(encoding="utf-8")
+        self.assertNotIn("<<<<<<<", merged)
+        self.assertIn('return false, "android-host"', merged)
+        self.assertIn('return true, "container"', merged)
+        self.assertIn("containerKept() || (!mobilepolicy.FullAdmin && !agentsHereKept())", merged)
+
     def test_android_web_handler_keeps_artifact_routes_inside_session_proof(self):
         web = self.repo / "internal/gui/web.go"
         web.parent.mkdir(parents=True)
