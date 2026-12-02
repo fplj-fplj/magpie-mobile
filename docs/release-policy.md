@@ -32,6 +32,8 @@ GH_TOKEN=... python3 scripts/cleanup-releases.py \
   --keep v0.1.62-chat-session-clipboard-fixes-90971632
 ```
 
+本次清理尚未执行：GitHub `/releases/latest` 与按 tag 查询均已确认 0.1.78 正式 Release，但 `/releases` 集合接口暂时仍只返回 0.1.77 和 0.1.62。清理脚本因此拒绝继续，未删除任何 Release 或 Git tag。待集合接口同步后重新 dry-run，并只在计划明确保留 0.1.78 与 0.1.62 时执行。
+
 最近一次旧版清理后，Release 页面保留了当时的 0.1.77 Latest 与 0.1.62 长期版本；旧 Git tags 保留。0.1.77 APK 为 114,572,548 bytes，SHA-256 `1a62f4c78efda7e50f2ed28ab2cb3cb55aa330472c5e88f60bb4dc82a32891db`。0.1.76 APK 为 114,500,404 bytes，SHA-256 `c409c3986f484efc5f9fee57e4cec9f59079b5969188babf7f403b6d401215f8`。两版公开 checksum 均与对应 APK 匹配。
 
 以后需要清理时，先运行 dry-run 核对计划，再使用：
