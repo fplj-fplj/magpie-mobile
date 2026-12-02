@@ -6,7 +6,11 @@
 
 - Release [`v0.1.78-upstream-v0.1.5418-e17c7b5a`](https://github.com/fplj-fplj/magpie-mobile/releases/tag/v0.1.78-upstream-v0.1.5418-e17c7b5a) 已成为 Latest。上游 Magpie 固定在 `v0.1.5418`，修复机构自有登录成员的路由与挂起请求模型读取时序；聊天空状态提供仅填入草稿的可编辑提问起点。最终提交 `e17c7b5a1955053eca8c9f447c2f751eaabfa9c3` 的 Validation [`46932976927`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/46932976927) 与正式构建／发布 [`46934129823`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/46934129823) 均成功。JVM 1,155 项及 Android API 35 模拟器 34 项零失败／错误／跳过，Go、TLS、插件、race 和 Android Go/Bun 验收通过。正式 APK 为 114,875,644 bytes，SHA-256 `ccf544faa437d1d2918521694a311810ee79bbf1e269e65a30a820305455046a`；公开下载、checksum、正式 Actions artifact 与 GitHub digest 相符，签名证书及版本已核对。详见 [0.1.78 验收记录](docs/bugfixes-0.1.78.md)。
 
-## 前一正式版本：0.1.76-upstream-v0.1.5326
+## 历史正式版本：0.1.77-upstream-v0.1.5336
+
+- Release [`v0.1.77-upstream-v0.1.5336-67751f5a`](https://github.com/fplj-fplj/magpie-mobile/releases/tag/v0.1.77-upstream-v0.1.5336-67751f5a) 的 APK 为 114,572,548 bytes，SHA-256 `1a62f4c78efda7e50f2ed28ab2cb3cb55aa330472c5e88f60bb4dc82a32891db`。最终提交 `67751f5a7abff357f08743cbc53b0e5a7130f880` 的 Validation [`46812011771`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/46812011771) 和发布构建 [`46851288236`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/46851288236) 全部通过；详见 [0.1.77 验收记录](docs/bugfixes-0.1.77.md)。
+
+## 历史正式版本：0.1.76-upstream-v0.1.5326
 
 - Release [`v0.1.76-upstream-v0.1.5326-932095b7`](https://github.com/fplj-fplj/magpie-mobile/releases/tag/v0.1.76-upstream-v0.1.5326-932095b7) 已成为 Latest。上游新增 ZCode 对话 transcript 导入以供记忆学习，并包含 5320 至 5325 的功能和修复。最终提交 `932095b7730d84e06023b483a771a331d01f42bd` 的 Validation [`46780516493`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/46780516493) 与正式构建/发布 [`46783105538`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/46783105538) 全部成功；JVM 1,155 项、Android 模拟器 32 项零失败／错误／跳过，Go/TLS、官方与社区插件、race 及 Android Go/Bun 测试通过。公开 APK 为 114,500,404 bytes，SHA-256 `c409c3986f484efc5f9fee57e4cec9f59079b5969188babf7f403b6d401215f8`，与签名候选、公开 checksum 和 GitHub asset digest 一致。详见 [0.1.76 验收记录](docs/bugfixes-0.1.76.md)。
 
