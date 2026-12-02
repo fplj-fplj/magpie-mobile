@@ -328,7 +328,7 @@ class UpstreamSyncTests(unittest.TestCase):
         self.assertRegex(
             merged,
             r'if containerKept\(\) \{\s+return true, "container"\s+\}\s+'
-            r'if !agentsHere\(\) \{ return true, "no-agents" \}',
+            r'if !agentsHere\(\) \{\s+return true, "no-agents"\s+\}',
         )
 
     def test_android_web_handler_keeps_artifact_routes_inside_session_proof(self):
