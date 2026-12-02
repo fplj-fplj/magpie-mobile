@@ -2,13 +2,9 @@
 
 把 [usemagpie.ai 的 Magpie](https://github.com/yetone/magpie)（AI 模型网关，MIT）移植为 Android 原生独立 APK：提供后台模型网关、其他 App 接入、应用内聊天与双编辑入口。当前实现范围见 [完整核心与双编辑说明](docs/full-core-dual-editors.md)，长期规划见 [移植计划](plan.md)。
 
-## 最新正式版本：0.1.77-upstream-v0.1.5336
+## 最新正式版本：0.1.78-upstream-v0.1.5418
 
-- Release [`v0.1.77-upstream-v0.1.5336-67751f5a`](https://github.com/fplj-fplj/magpie-mobile/releases/tag/v0.1.77-upstream-v0.1.5336-67751f5a) 已成为 Latest。上游 Magpie `v0.1.5336` 新增单模型专属代理设置；聊天页采用连续阅读布局，首次使用状态提供网关和模型配置直达入口。最终提交 `67751f5a7abff357f08743cbc53b0e5a7130f880` 的 Validation [`46812011771`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/46812011771) 与正式发布构建 [`46851288236`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/46851288236) 均成功。JVM 1,155 项、Android API 35 模拟器 33 项零失败／错误／跳过，Go/TLS、插件、race 与 Android Go/Bun 检查通过。签名 APK 为 114,572,548 bytes，SHA-256 `1a62f4c78efda7e50f2ed28ab2cb3cb55aa330472c5e88f60bb4dc82a32891db`，公开 APK、正式 build artifact、checksum 和 GitHub digest 一致；固定签名证书及应用版本均已核对。详见 [0.1.77 验收记录](docs/bugfixes-0.1.77.md)。
-
-## 下一版候选：0.1.78-upstream-v0.1.5418
-
-- 候选已同步至上游 Magpie [`v0.1.5418`](https://github.com/yetone/magpie/releases/tag/v0.1.5418)，包含机构自有登录成员的路由修复及网关挂起请求模型读取时序修复。原生聊天首屏采用克制的编辑式欢迎区，在线时提供可编辑的提问起点；点击只填入草稿，不会自动发送，窄屏与键盘弹出时隐藏建议以保留空间。Gradle 重试器现可识别 Maven Central HTTP 429；Release Validation 查找改为读取近期 Actions runs 并本地匹配完整 SHA，避免 GitHub `head_sha` 查询偶发漏掉已成功的手动验证。正式 Release 仍等待该 Action 修复合入后对最终提交重新验证和签名核验。
+- Release [`v0.1.78-upstream-v0.1.5418-e17c7b5a`](https://github.com/fplj-fplj/magpie-mobile/releases/tag/v0.1.78-upstream-v0.1.5418-e17c7b5a) 已成为 Latest。上游 Magpie 固定在 `v0.1.5418`，修复机构自有登录成员的路由与挂起请求模型读取时序；聊天空状态提供仅填入草稿的可编辑提问起点。最终提交 `e17c7b5a1955053eca8c9f447c2f751eaabfa9c3` 的 Validation [`46932976927`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/46932976927) 与正式构建／发布 [`46934129823`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/46934129823) 均成功。JVM 1,155 项及 Android API 35 模拟器 34 项零失败／错误／跳过，Go、TLS、插件、race 和 Android Go/Bun 验收通过。正式 APK 为 114,875,644 bytes，SHA-256 `ccf544faa437d1d2918521694a311810ee79bbf1e269e65a30a820305455046a`；公开下载、checksum、正式 Actions artifact 与 GitHub digest 相符，签名证书及版本已核对。详见 [0.1.78 验收记录](docs/bugfixes-0.1.78.md)。
 
 ## 前一正式版本：0.1.76-upstream-v0.1.5326
 

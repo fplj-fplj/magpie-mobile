@@ -1,9 +1,9 @@
-## Magpie-Mobile 0.1.78-upstream-v0.1.5418（验证候选）
+## Magpie-Mobile 0.1.78-upstream-v0.1.5418（已发布）
 
 - 上游核心同步至 [`yetone/magpie` `v0.1.5418`](https://github.com/yetone/magpie/releases/tag/v0.1.5418)，Android 宿主核心 `0.1.5418-androidhost.4`；修复机构自有登录成员可能被错误关闭，以及尚未读取模型的挂起请求使用错误模型的问题。
 - 聊天空状态改为温暖、克制的编辑式欢迎区。模型和网关就绪后显示三个提问起点，点击后填充可编辑草稿，不自动发送；小屏与键盘布局隐藏建议并保留输入空间。沿用暖纸色、霞鹜文楷和现有 RikkaHub 页面结构。
 - 修复 Gradle 重试器漏识别 Maven Central `HTTP response code: 429` 的缺陷，并修复 Release 门禁依赖 GitHub Actions `head_sha` 服务端筛选、导致已通过的手动 Validation 被误判为缺失的问题；两项均增加 Actions 回归检查。
-- 应用版本 `0.1.78` / versionCode 79。实现提交 `aad5505cedd9539623dd6af9397a33788908c5d8` 的 Validation `46924358364` 与签名候选构建 `46924371245` 全部成功：JVM 1,155 项、Android 模拟器 34 项、Go/TLS、插件与 race 检查均通过；签名候选版本、固定证书、ARM64 Magpie 核心摘要及 Bun 载荷已核对。正式发布前仍会在最终发布提交重新运行 Validation 和签名构建。
+- 应用版本 `0.1.78` / versionCode 79，核心 `0.1.5418-androidhost.4`。最终提交 `e17c7b5a1955053eca8c9f447c2f751eaabfa9c3` 的 Validation [`46932976927`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/46932976927) 与正式构建／发布 [`46934129823`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/46934129823) 均成功：JVM 1,155 项和 Android 模拟器 34 项零失败、错误、跳过；Go/TLS、官方与社区插件、race 和 Android Go/Bun 检查通过。Release [`v0.1.78-upstream-v0.1.5418-e17c7b5a`](https://github.com/fplj-fplj/magpie-mobile/releases/tag/v0.1.78-upstream-v0.1.5418-e17c7b5a) 已成为 Latest。正式 APK 114,875,644 bytes，SHA-256 `ccf544faa437d1d2918521694a311810ee79bbf1e269e65a30a820305455046a`；公开 APK、正式 Actions artifact、checksum 与 GitHub digest 一致。固定签名证书 SHA-256 为 `dee1d3f485ee17a6184178eaab318d6333fb8b67e7276146a30a03e1f9ee09d6`，包名 `cc.fplj.magpiemobile`、versionCode 79、ARM64 核心与 Bun 载荷均已核对。
 
 ## Magpie-Mobile 0.1.77-upstream-v0.1.5336（已发布）
 

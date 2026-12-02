@@ -20,26 +20,26 @@ Release 页面只保留当前可用 Latest，以及明确需要长期保留的�
 
 当前应保留：
 
-- Latest：`v0.1.77-upstream-v0.1.5336-67751f5a`
+- Latest：`v0.1.78-upstream-v0.1.5418-e17c7b5a`
 - 长期版本：`v0.1.62-chat-session-clipboard-fixes-90971632`
 
-0.1.77 发布后，清理 dry-run 确认待移除项后执行；每次均先下载并核验 Latest 与长期保留版本的 APK/checksum，再删除旧 Release object：
+0.1.78 发布后，清理 dry-run 确认待移除项后执行；每次均先下载并核验 Latest 与长期保留版本的 APK/checksum，再删除旧 Release object：
 
 ```sh
 GH_TOKEN=... python3 scripts/cleanup-releases.py \
   --repository fplj-fplj/magpie-mobile \
-  --keep v0.1.77-upstream-v0.1.5336-67751f5a \
+  --keep v0.1.78-upstream-v0.1.5418-e17c7b5a \
   --keep v0.1.62-chat-session-clipboard-fixes-90971632
 ```
 
-本次清理执行后只保留 0.1.77 Latest 与 0.1.62 长期版本 Release object；旧 Git tags 保留。0.1.77 APK 为 114,572,548 bytes，SHA-256 `1a62f4c78efda7e50f2ed28ab2cb3cb55aa330472c5e88f60bb4dc82a32891db`。0.1.76 APK 为 114,500,404 bytes，SHA-256 `c409c3986f484efc5f9fee57e4cec9f59079b5969188babf7f403b6d401215f8`。两版公开 checksum 均与对应 APK 匹配。
+最近一次旧版清理后，Release 页面保留了当时的 0.1.77 Latest 与 0.1.62 长期版本；旧 Git tags 保留。0.1.77 APK 为 114,572,548 bytes，SHA-256 `1a62f4c78efda7e50f2ed28ab2cb3cb55aa330472c5e88f60bb4dc82a32891db`。0.1.76 APK 为 114,500,404 bytes，SHA-256 `c409c3986f484efc5f9fee57e4cec9f59079b5969188babf7f403b6d401215f8`。两版公开 checksum 均与对应 APK 匹配。
 
 以后需要清理时，先运行 dry-run 核对计划，再使用：
 
 ```sh
 GH_TOKEN=... python3 scripts/cleanup-releases.py \
   --repository fplj-fplj/magpie-mobile \
-  --keep v0.1.77-upstream-v0.1.5336-67751f5a \
+  --keep v0.1.78-upstream-v0.1.5418-e17c7b5a \
   --keep v0.1.62-chat-session-clipboard-fixes-90971632 \
   --apply --confirm 'DELETE RELEASE OBJECTS'
 ```
