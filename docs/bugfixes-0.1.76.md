@@ -23,6 +23,11 @@
 
 ## 最终提交发布记录
 
-待最终版本提交的完整 Validation、签名产物核验和 Release 发布完成后补入精确 SHA、run、tag、Latest 状态及 APK SHA-256。
+最终提交为 `932095b7730d84e06023b483a771a331d01f42bd`，应用版本 `0.1.76-upstream-v0.1.5326`、versionCode 77。
+
+- 最终 Validation [`46780516493`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/46780516493) 与正式签名构建/发布 [`46783105538`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/46783105538) 均成功。
+- JVM core 668 + app 487 = 1,155 项；Android API 35 x86_64 32 项，失败、错误、跳过均为 0。Go mobile／AndroidHost、真实核心 smoke、TLS pin 边界、官方/社区插件和 race 回归全部通过；Android Go/Bun 登录、工具执行、中间件、异步 Hook、非流式与 SSE 通过，Android Runtime 错误日志为空。
+- 正式 Release [`v0.1.76-upstream-v0.1.5326-932095b7`](https://github.com/fplj-fplj/magpie-mobile/releases/tag/v0.1.76-upstream-v0.1.5326-932095b7) 已为 Latest，含四项预期附件。
+- 公开 APK 大小 114,500,404 bytes，SHA-256 `c409c3986f484efc5f9fee57e4cec9f59079b5969188babf7f403b6d401215f8`；与正式签名 Actions artifact 和公开下载文件一致。GitHub asset digest 为 `sha256:c409c3986f484efc5f9fee57e4cec9f59079b5969188babf7f403b6d401215f8`，公开 `.apk.sha256` 内容匹配。包名 `cc.fplj.magpiemobile`、versionName/versionCode、固定签名证书 `dee1d3f485ee17a6184178eaab318d6333fb8b67e7276146a30a03e1f9ee09d6` 和 APK 内 ARM64 核心/Bun 载荷均已核验。
 
 本地不运行编译、构建或测试；所有验证与签名构建均由 GitHub Actions 执行。

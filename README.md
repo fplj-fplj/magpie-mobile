@@ -2,9 +2,9 @@
 
 把 [usemagpie.ai 的 Magpie](https://github.com/yetone/magpie)（AI 模型网关，MIT）移植为 Android 原生独立 APK：提供后台模型网关、其他 App 接入、应用内聊天与双编辑入口。当前实现范围见 [完整核心与双编辑说明](docs/full-core-dual-editors.md)，长期规划见 [移植计划](plan.md)。
 
-## 最新上游适配候选：0.1.76-upstream-v0.1.5326
+## 最新正式版本：0.1.76-upstream-v0.1.5326
 
-- 候选同步至 Magpie [`v0.1.5326`](https://github.com/yetone/magpie/releases/tag/v0.1.5326)（revision `cae4eb71`），应用 versionCode 77，核心 `0.1.5326-androidhost.4`。上游新增 ZCode 对话 transcript 导入以供记忆学习，并包含 5320 至 5325 的功能和修复；项目同步自定义忽略项保护、启动偏好原子恢复与 Gradle Maven 镜像/有限重试均已合入。上游适配 PR 的完整 Validation 和签名候选已通过，最终提交正在重新验证。
+- Release [`v0.1.76-upstream-v0.1.5326-932095b7`](https://github.com/fplj-fplj/magpie-mobile/releases/tag/v0.1.76-upstream-v0.1.5326-932095b7) 已成为 Latest。上游新增 ZCode 对话 transcript 导入以供记忆学习，并包含 5320 至 5325 的功能和修复。最终提交 `932095b7730d84e06023b483a771a331d01f42bd` 的 Validation [`46780516493`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/46780516493) 与正式构建/发布 [`46783105538`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/46783105538) 全部成功；JVM 1,155 项、Android 模拟器 32 项零失败／错误／跳过，Go/TLS、官方与社区插件、race 及 Android Go/Bun 测试通过。公开 APK 为 114,500,404 bytes，SHA-256 `c409c3986f484efc5f9fee57e4cec9f59079b5969188babf7f403b6d401215f8`，与签名候选、公开 checksum 和 GitHub asset digest 一致。详见 [0.1.76 验收记录](docs/bugfixes-0.1.76.md)。
 
 ## 前一正式版本：0.1.72-upstream-v0.1.5315
 

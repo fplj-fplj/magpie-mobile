@@ -1,9 +1,9 @@
-## Magpie-Mobile 0.1.76-upstream-v0.1.5326（验证候选）
+## Magpie-Mobile 0.1.76-upstream-v0.1.5326（已发布）
 
 - 上游同步至 [`yetone/magpie` `v0.1.5326`](https://github.com/yetone/magpie/releases/tag/v0.1.5326)（revision `cae4eb71`），新增 ZCode 对话 transcript 导入以供记忆学习，并包含近期上游群组互审、回合排名、图像数量路由和技能组同步改进。
 - 修复启动时先公布偏好已就绪、后恢复保存页面与主题造成的短暂状态不一致。
 - GitHub Actions 优先使用 Google Cloud 的 Maven Central 镜像，并对暂时限流导致的依赖解析失败执行有限重试。
-- 版本 `0.1.76` / versionCode 77，核心 `0.1.5326-androidhost.4`。上游适配 Validation `46776124737` 与签名候选 `46776129657` 成功；版本提交须在同 SHA 再次全量验证并核对正式签名产物后发布。
+- 版本 `0.1.76` / versionCode 77，核心 `0.1.5326-androidhost.4`。最终提交 `932095b7730d84e06023b483a771a331d01f42bd` 的 Validation `46780516493` 与正式构建/发布 `46783105538` 全部成功。JVM 1,155 项、Android 模拟器 32 项均零失败、错误、跳过；Go、TLS、插件、race 与 Android Go/Bun 运行验收通过。Release `v0.1.76-upstream-v0.1.5326-932095b7` 已成为 Latest；公开 APK 114,500,404 bytes，SHA-256 `c409c3986f484efc5f9fee57e4cec9f59079b5969188babf7f403b6d401215f8`，与正式签名候选、公开 checksum 和 GitHub asset digest 一致。
 
 ## Magpie-Mobile 0.1.74-upstream-v0.1.5318（验证候选）
 
