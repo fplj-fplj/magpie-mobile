@@ -32,7 +32,7 @@ GH_TOKEN=... python3 scripts/cleanup-releases.py \
   --keep v0.1.62-chat-session-clipboard-fixes-90971632
 ```
 
-本次清理尚未执行：GitHub `/releases/latest` 与按 tag 查询均已确认 0.1.78 正式 Release，但 `/releases` 集合接口暂时仍只返回 0.1.77 和 0.1.62。清理脚本因此拒绝继续，未删除任何 Release 或 Git tag。待集合接口同步后重新 dry-run，并只在计划明确保留 0.1.78 与 0.1.62 时执行。
+GitHub `/releases/latest` 与按 tag 查询均确认 0.1.78 正式 Release，但 `/releases` 集合接口没有及时列出它。清理脚本现以 Latest 接口的完整对象补齐列表，并在同 tag 出现不同 Release ID 时安全中止。该修复的 GitHub Actions [Validation `46936551654`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/46936551654) 三个 job 均通过。dry-run 计划保留 0.1.78 和 0.1.62、删除 0.1.77；执行后仅删除 0.1.77 Release object，Git tag `v0.1.77-upstream-v0.1.5336-67751f5a` 仍存在。0.1.78 和 0.1.62 的公开 APK 均重新下载核验，分别为 114,875,644 bytes／SHA-256 `ccf544faa437d1d2918521694a311810ee79bbf1e269e65a30a820305455046a` 与 103,617,204 bytes／SHA-256 `af2e84bf4ad8dea641f35f3bac82491baa382108c26155f4403ad2ef42483d8a`，均与各自的公开 checksum 一致。
 
 最近一次旧版清理后，Release 页面保留了当时的 0.1.77 Latest 与 0.1.62 长期版本；旧 Git tags 保留。0.1.77 APK 为 114,572,548 bytes，SHA-256 `1a62f4c78efda7e50f2ed28ab2cb3cb55aa330472c5e88f60bb4dc82a32891db`。0.1.76 APK 为 114,500,404 bytes，SHA-256 `c409c3986f484efc5f9fee57e4cec9f59079b5969188babf7f403b6d401215f8`。两版公开 checksum 均与对应 APK 匹配。
 

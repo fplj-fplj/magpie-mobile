@@ -8,7 +8,7 @@
 
 ## 历史正式版本：0.1.77-upstream-v0.1.5336
 
-- Release [`v0.1.77-upstream-v0.1.5336-67751f5a`](https://github.com/fplj-fplj/magpie-mobile/releases/tag/v0.1.77-upstream-v0.1.5336-67751f5a) 的 APK 为 114,572,548 bytes，SHA-256 `1a62f4c78efda7e50f2ed28ab2cb3cb55aa330472c5e88f60bb4dc82a32891db`。最终提交 `67751f5a7abff357f08743cbc53b0e5a7130f880` 的 Validation [`46812011771`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/46812011771) 和发布构建 [`46851288236`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/46851288236) 全部通过；详见 [0.1.77 验收记录](docs/bugfixes-0.1.77.md)。
+- 该版本的 Release object 已按保留规则清理，Git tag [v0.1.77-upstream-v0.1.5336-67751f5a](https://github.com/fplj-fplj/magpie-mobile/tree/v0.1.77-upstream-v0.1.5336-67751f5a) 仍保留。原 APK 为 114,572,548 bytes，SHA-256 `1a62f4c78efda7e50f2ed28ab2cb3cb55aa330472c5e88f60bb4dc82a32891db`；最终提交 `67751f5a7abff357f08743cbc53b0e5a7130f880` 的 Validation [`46812011771`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/46812011771) 和发布构建 [`46851288236`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/46851288236) 全部通过。详见 [0.1.77 验收记录](docs/bugfixes-0.1.77.md)。
 
 ## 历史正式版本：0.1.76-upstream-v0.1.5326
 
