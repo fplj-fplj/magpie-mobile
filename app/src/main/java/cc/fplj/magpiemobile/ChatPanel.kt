@@ -1,7 +1,9 @@
 package cc.fplj.magpiemobile
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -26,6 +29,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -35,12 +39,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -77,7 +82,6 @@ fun ChatPanel(
     var modelSheet by remember { mutableStateOf(false) }
     var modelSheetSession by remember { mutableStateOf<ProviderSessionKey?>(null) }
     val idle = state.ready && !state.busy && !state.sending
-    val messagesScroll = rememberLazyListState()
     val configuration = LocalConfiguration.current
     // A popup may change IME visibility; keep its anchor until the user dismisses it.
     val compactChrome = configuration.screenHeightDp < 520 || WindowInsets.isImeVisible ||
@@ -87,44 +91,11 @@ fun ChatPanel(
     val selectedEntry = remember(modelEntries, selectedModel) {
         modelEntries.firstOrNull { it.id == selectedModel }
     }
-    var previousMessageCount by rememberSaveable(state.selected?.id) { mutableIntStateOf(0) }
-    var lastScrolledConversationId by rememberSaveable { mutableStateOf<String?>(null) }
-    var wasViewingOlderMessages by rememberSaveable(state.selected?.id) {
-        mutableStateOf(state.viewingOlderMessages)
-    }
     val liveVisible = state.sending || state.partial.isNotEmpty() ||
         state.partialReasoning.isNotEmpty()
-    val listItems = state.messages.size + if (liveVisible) 1 else 0
 
     LaunchedEffect(catalogSession) {
         if (modelSheetSession != catalogSession) modelSheet = false
-    }
-
-    LaunchedEffect(
-        listItems,
-        state.partial.length,
-        state.partialReasoning.length,
-        state.selected?.id,
-        state.viewingOlderMessages,
-    ) {
-        val conversationChanged = lastScrolledConversationId != state.selected?.id
-        if (conversationChanged) lastScrolledConversationId = state.selected?.id
-        val returnedToLatest = wasViewingOlderMessages && !state.viewingOlderMessages
-        wasViewingOlderMessages = state.viewingOlderMessages
-        if (listItems == 0) {
-            previousMessageCount = state.messages.size
-            return@LaunchedEffect
-        }
-        val lastVisible = messagesScroll.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-        val nearEnd = lastVisible >= listItems - 2
-        val messageAdded = state.messages.size > previousMessageCount
-        if (!state.viewingOlderMessages &&
-            (conversationChanged || returnedToLatest || previousMessageCount == 0 ||
-                nearEnd || messageAdded)
-        ) {
-            messagesScroll.scrollToItem(listItems - 1)
-        }
-        previousMessageCount = state.messages.size
     }
 
     Card(
@@ -247,31 +218,7 @@ fun ChatPanel(
             }
 
             if (state.messages.isNotEmpty() || liveVisible) {
-                LazyColumn(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .testTag("chat-message-list"),
-                    state = messagesScroll,
-                    verticalArrangement = Arrangement.spacedBy(UiSpacing.medium),
-                    contentPadding = PaddingValues(
-                        vertical = if (compactChrome) 0.dp else UiSpacing.small,
-                    ),
-                ) {
-                    items(state.messages, key = { it.id }) { message ->
-                        ChatMessageBubble(message)
-                    }
-                    if (liveVisible) {
-                        item(key = "live-current-turn") {
-                            LiveAssistantTurn(
-                                userText = state.draft.takeIf { state.sending },
-                                reasoning = state.partialReasoning,
-                                answer = state.partial,
-                                sending = state.sending,
-                            )
-                        }
-                    }
-                }
+                ChatMessageTimeline(state, compactChrome, Modifier.weight(1f))
             } else if (state.busy) {
                 Box(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -386,6 +333,93 @@ fun ChatPanel(
         )
     }
 }
+
+@Composable
+internal fun ChatMessageTimeline(
+    state: ChatUiState,
+    compact: Boolean,
+    modifier: Modifier = Modifier,
+    scrollState: LazyListState = rememberLazyListState(),
+) {
+    var followLatest by rememberSaveable(state.selected?.id) { mutableStateOf(true) }
+    var wasViewingOlder by rememberSaveable(state.selected?.id) {
+        mutableStateOf(state.viewingOlderMessages)
+    }
+    val dragged by scrollState.interactionSource.collectIsDraggedAsState()
+    val canScrollForward by remember(scrollState) { derivedStateOf { scrollState.canScrollForward } }
+    val liveVisible = state.sending || state.partial.isNotEmpty() || state.partialReasoning.isNotEmpty()
+
+    LaunchedEffect(dragged, canScrollForward) {
+        if (dragged) followLatest = false
+        else if (!canScrollForward && scrollState.layoutInfo.totalItemsCount > 0 &&
+            !state.viewingOlderMessages
+        ) followLatest = true
+    }
+    LaunchedEffect(
+        scrollState, state.selected?.id, state.viewingOlderMessages, followLatest, dragged,
+    ) {
+        val returnedToLatest = wasViewingOlder && !state.viewingOlderMessages
+        wasViewingOlder = state.viewingOlderMessages
+        if (state.viewingOlderMessages) {
+            followLatest = false
+            return@LaunchedEffect
+        }
+        if (returnedToLatest) followLatest = true
+        if (!followLatest || dragged) return@LaunchedEffect
+        snapshotFlow {
+            val layout = scrollState.layoutInfo
+            val lastItem = layout.visibleItemsInfo.lastOrNull()
+            ChatTimelinePosition(
+                count = layout.totalItemsCount,
+                lastVisibleIndex = lastItem?.index ?: -1,
+                overflow = lastItem?.let {
+                    it.offset + it.size + layout.afterContentPadding - layout.viewportEndOffset
+                } ?: 0,
+            )
+        }.collect { position ->
+            if (position.count > 0) {
+                if (position.lastVisibleIndex != position.count - 1) {
+                    scrollState.scrollToItem(position.count - 1)
+                } else if (position.overflow > 0) {
+                    scrollState.scrollBy(position.overflow.toFloat())
+                }
+            }
+        }
+    }
+
+    Box(modifier.fillMaxWidth()) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().testTag("chat-message-list"),
+            state = scrollState,
+            verticalArrangement = Arrangement.spacedBy(UiSpacing.medium),
+            contentPadding = PaddingValues(vertical = if (compact) 0.dp else UiSpacing.small),
+        ) {
+            items(state.messages, key = { it.id }) { message -> ChatMessageBubble(message) }
+            if (liveVisible) {
+                item(key = "live-current-turn") {
+                    LiveAssistantTurn(
+                        userText = state.draft.takeIf { state.sending },
+                        reasoning = state.partialReasoning,
+                        answer = state.partial,
+                        sending = state.sending,
+                    )
+                }
+            }
+        }
+        if (!followLatest && canScrollForward && !state.viewingOlderMessages) {
+            FilledTonalButton(
+                onClick = { followLatest = true },
+                modifier = Modifier.align(Alignment.BottomCenter)
+                    .padding(UiSpacing.small).testTag("chat-jump-latest"),
+            ) {
+                AppIcon(AppSymbol.DOWN)
+                Text("回到最新", modifier = Modifier.padding(start = UiSpacing.small))
+            }
+        }
+    }
+}
+
+private data class ChatTimelinePosition(val count: Int, val lastVisibleIndex: Int, val overflow: Int)
 
 /** A calm, actionable first-run state; the user never has to guess why Send is unavailable. */
 @Composable
