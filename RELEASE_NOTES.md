@@ -1,10 +1,11 @@
-## Magpie-Mobile 0.1.79-upstream-v0.1.5643
+## Magpie-Mobile 0.1.79-upstream-v0.1.5643（已发布）
 
 - 核心升级至 Magpie `v0.1.5643`（`002087901b94eb4fcb9cb43a8f16d0b976f66be7`），Android 宿主核心 `0.1.5643-androidhost.4`。包含上游路由、提供商、插件、额度窗口及同步修复，以及群组节省卡片折叠和 URL 转义会话检索修复。
 - 合并上游浏览器启动参数与 Android 宿主标识，保留短期编辑票据、管理接口认证、固定 APK 签名及原生更新边界。
 - Android 浏览器加密备份支持上游新增的技能和 MCP 独立选择，保留直接下载、失败提示和下载重试；新增选项透传回归。
 - 修复长回复流式输出时反复跳回消息顶部的问题。跟随回复时滚动到正文末尾；手动上翻后保留阅读位置，并提供暖色“回到最新”按钮恢复跟随。保留小屏、键盘和历史分页行为。
-- 应用版本 `0.1.79`，versionCode `80`。所有编译、回归和签名构建均由 GitHub Actions 执行；正式发布须通过同提交 Validation 并核对签名产物。
+- 应用版本 `0.1.79`，versionCode `80`。最终提交 `f9aba035c0f549adbf83b0b0c1c16faf5d72f204` 的 [Validation `47384625125`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/47384625125) 与[正式构建／发布 `47389423223`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/47389423223) 均成功；JVM 1,155 项、Android API 35 x86_64 模拟器 35 项零失败、错误、跳过，Go、TLS、插件和 race 检查通过。所有编译、回归和签名构建均由 GitHub Actions 执行。
+- Release [`v0.1.79-upstream-v0.1.5643-f9aba035`](https://github.com/fplj-fplj/magpie-mobile/releases/tag/v0.1.79-upstream-v0.1.5643-f9aba035) 已成为 Latest。正式 ARM64 APK 为 115,928,904 bytes，SHA-256 `2a1abf57ac935a2c0ae94af6ecbaed1af71700727011f27f97e265edafa4011c`；公开 APK、checksum、正式 Actions artifact 和 GitHub digest 一致，固定签名、包名、版本与 Go/Bun 载荷均已核对。详见 [0.1.79 验收记录](docs/bugfixes-0.1.79.md)。
 
 ## Magpie-Mobile 0.1.78-upstream-v0.1.5418（已发布）
 

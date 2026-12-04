@@ -2,9 +2,15 @@
 
 把 [usemagpie.ai 的 Magpie](https://github.com/yetone/magpie)（AI 模型网关，MIT）移植为 Android 原生独立 APK：提供后台模型网关、其他 App 接入、应用内聊天与双编辑入口。当前实现范围见 [完整核心与双编辑说明](docs/full-core-dual-editors.md)，长期规划见 [移植计划](plan.md)。
 
-## 最新正式版本：0.1.78-upstream-v0.1.5418
+## 最新正式版本：0.1.79-upstream-v0.1.5643
 
-- Release [`v0.1.78-upstream-v0.1.5418-e17c7b5a`](https://github.com/fplj-fplj/magpie-mobile/releases/tag/v0.1.78-upstream-v0.1.5418-e17c7b5a) 已成为 Latest。上游 Magpie 固定在 `v0.1.5418`，修复机构自有登录成员的路由与挂起请求模型读取时序；聊天空状态提供仅填入草稿的可编辑提问起点。最终提交 `e17c7b5a1955053eca8c9f447c2f751eaabfa9c3` 的 Validation [`46932976927`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/46932976927) 与正式构建／发布 [`46934129823`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/46934129823) 均成功。JVM 1,155 项及 Android API 35 模拟器 34 项零失败／错误／跳过，Go、TLS、插件、race 和 Android Go/Bun 验收通过。正式 APK 为 114,875,644 bytes，SHA-256 `ccf544faa437d1d2918521694a311810ee79bbf1e269e65a30a820305455046a`；公开下载、checksum、正式 Actions artifact 与 GitHub digest 相符，签名证书及版本已核对。详见 [0.1.78 验收记录](docs/bugfixes-0.1.78.md)。
+- Release [`v0.1.79-upstream-v0.1.5643-f9aba035`](https://github.com/fplj-fplj/magpie-mobile/releases/tag/v0.1.79-upstream-v0.1.5643-f9aba035) 已成为 Latest，可[直接下载 ARM64 签名 APK](https://github.com/fplj-fplj/magpie-mobile/releases/download/v0.1.79-upstream-v0.1.5643-f9aba035/magpie-mobile-0.1.79-upstream-v0.1.5643.apk)。上游固定在发布候选冻结时的最新稳定版 `v0.1.5643`；Android 加密备份兼容技能和 MCP 独立选择。聊天长回复跟随实际正文末尾，手动上翻保留阅读位置，可点暖色“回到最新”按钮恢复跟随。
+- 最终提交 `f9aba035c0f549adbf83b0b0c1c16faf5d72f204` 的 [Validation `47384625125`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/47384625125) 与[正式构建／发布 `47389423223`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/47389423223) 均成功。JVM 1,155 项、Android API 35 x86_64 模拟器 35 项均零失败／错误／跳过，Go、TLS、官方与社区插件及 race 检查通过；正式 ARM64 包已核对固定签名、版本与 Go/Bun 载荷。
+- 正式 APK 为 115,928,904 bytes，SHA-256 `2a1abf57ac935a2c0ae94af6ecbaed1af71700727011f27f97e265edafa4011c`。四项附件均可公开下载，公开 APK、checksum、正式 Actions artifact 与 GitHub digest 一致。详见 [0.1.79 验收记录](docs/bugfixes-0.1.79.md)。
+
+## 历史正式版本：0.1.78-upstream-v0.1.5418
+
+- Release [`v0.1.78-upstream-v0.1.5418-e17c7b5a`](https://github.com/fplj-fplj/magpie-mobile/releases/tag/v0.1.78-upstream-v0.1.5418-e17c7b5a) 仍保留。上游 Magpie 固定在 `v0.1.5418`，修复机构自有登录成员的路由与挂起请求模型读取时序；聊天空状态提供仅填入草稿的可编辑提问起点。最终提交 `e17c7b5a1955053eca8c9f447c2f751eaabfa9c3` 的 Validation [`46932976927`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/46932976927) 与正式构建／发布 [`46934129823`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/46934129823) 均成功。JVM 1,155 项及 Android API 35 模拟器 34 项零失败／错误／跳过，Go、TLS、插件、race 和 Android Go/Bun 验收通过。正式 APK 为 114,875,644 bytes，SHA-256 `ccf544faa437d1d2918521694a311810ee79bbf1e269e65a30a820305455046a`；公开下载、checksum、正式 Actions artifact 与 GitHub digest 相符，签名证书及版本已核对。详见 [0.1.78 验收记录](docs/bugfixes-0.1.78.md)。
 
 ## 历史正式版本：0.1.77-upstream-v0.1.5336
 
@@ -80,6 +86,7 @@
 
 | 文档 | 内容 |
 | :--- | :--- |
+| [docs/bugfixes-0.1.79.md](docs/bugfixes-0.1.79.md) | 上游稳定版 v0.1.5643、备份选项兼容、长回复跟随修复与正式发布验收 |
 | [docs/bugfixes-0.1.73.md](docs/bugfixes-0.1.73.md) | 上游同步至 v0.1.5316、Infinitary 客户端与 Android 宿主验收 |
 | [docs/bugfixes-0.1.76.md](docs/bugfixes-0.1.76.md) | 上游稳定版同步至 v0.1.5326、启动偏好状态与 Actions Maven 镜像修复及最终发布验收 |
 | [docs/bugfixes-0.1.72.md](docs/bugfixes-0.1.72.md) | 上游稳定版同步至 v0.1.5315、Android 版本化 boot.js 编辑器兼容与 Release 验收 |
