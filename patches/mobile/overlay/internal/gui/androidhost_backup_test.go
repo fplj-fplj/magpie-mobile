@@ -567,7 +567,7 @@ function fixture(androidHost, response = {}, faults = {}) {
   document = { body: el("body"), visibilityState: "visible", createElement: (tag) => el(tag) };
   const sealed = new Blob(['{"format":"magpie-backup","data":"synthetic-ciphertext"}'], { type: "application/octet-stream" });
   const ctx = {
-    window: { bootPrefs: { androidHost } }, document,
+    bootPrefs: { androidHost }, document,
     el, t: (text, params) => params?.path ? text.replace("{path}", params.path) : text,
     input: (value) => { const n = el("input"); n.value = value; inputs.push(n); return n; },
     tick: (title, checked) => {
@@ -581,6 +581,11 @@ function fixture(androidHost, response = {}, faults = {}) {
       value.append(control);
       if (hint !== undefined) value.append(el("div", "hint", hint));
       return [label, value];
+    },
+    advFold: () => {
+      const fold = el("details"), inner = el("div");
+      fold.append(inner);
+      return [fold, inner];
     },
     renderSync() {},
     api: async (...args) => { apiCalls.push(args); return { path: "~/desktop.magpie-backup" }; },
@@ -605,6 +610,7 @@ function fixture(androidHost, response = {}, faults = {}) {
       revokeObjectURL: (url) => { revoked.push(url); blobs.delete(url); } },
     setTimeout: (callback, delay) => timers.push({ callback, delay }),
   };
+  ctx.window = ctx;
   vm.createContext(ctx);
   vm.runInContext(source, ctx);
   const ed = ctx.window.exportForm();
@@ -639,7 +645,7 @@ function fixture(androidHost, response = {}, faults = {}) {
   const requestBody = JSON.parse(request.options.body);
   assert.ok(requestBody.agentFiles === undefined || requestBody.agentFiles === false);
   delete requestBody.agentFiles;
-  assert.deepEqual(requestBody, { sink: "app", pass: "synthetic browser passphrase", keys: true, library: true, memory: true, usage: true, signIns: false });
+  assert.deepEqual(requestBody, { sink: "app", pass: "synthetic browser passphrase", keys: true, library: true, skills: true, mcp: true, memory: true, usage: true, signIns: false });
   assert.equal(page.apiCalls.length, 0);
   assert.equal(page.downloads.length, 1);
   assert.equal(page.downloads[0].name, "magpie.magpie-backup");
@@ -663,6 +669,18 @@ function fixture(androidHost, response = {}, faults = {}) {
   assert.equal(page.document.body.querySelector("a"), null);
   page.flushTimers();
   assert.equal(page.blobs.size, 0);
+
+  for (const title of ["Skills", "MCP servers"]) {
+    const selective = fixture(true);
+    const option = selective.nodes.find((node) => node.tag === "label" && node.textContent === title);
+    option.querySelector("input").checked = false;
+    await selective.go.onclick();
+    const body = JSON.parse(selective.requests[0].options.body);
+    assert.equal(body.skills, title !== "Skills");
+    assert.equal(body.mcp, title !== "MCP servers");
+    assert.equal(selective.downloads.length, 1);
+    selective.flushTimers();
+  }
 
   for (const response of [{ ok: false }, { type: "application/json" }, { disposition: 'attachment; filename="../../unsafe"' }, { empty: true }, { reject: true }, { bodyReject: true }]) {
     const failed = fixture(true, response);

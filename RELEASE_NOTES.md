@@ -1,3 +1,10 @@
+## Magpie-Mobile 0.1.79-upstream-v0.1.5641
+
+- 核心升级至 Magpie `v0.1.5641`（`eb0d6868033bde3d10fb2dd3225b013c9eedb48d`），Android 宿主核心 `0.1.5641-androidhost.4`。包含上游路由、提供商、插件、额度窗口及同步修复。
+- 合并上游浏览器启动参数与 Android 宿主标识，保留短期编辑票据、管理接口认证、固定 APK 签名及原生更新边界。
+- Android 浏览器加密备份支持上游新增的技能和 MCP 独立选择，保留直接下载、失败提示和下载重试；新增选项透传回归。
+- 应用版本 `0.1.79`，versionCode `80`。所有编译、回归和签名构建均由 GitHub Actions 执行；正式发布须通过同提交 Validation 并核对签名产物。
+
 ## Magpie-Mobile 0.1.78-upstream-v0.1.5418（已发布）
 
 - 上游核心同步至 [`yetone/magpie` `v0.1.5418`](https://github.com/yetone/magpie/releases/tag/v0.1.5418)，Android 宿主核心 `0.1.5418-androidhost.4`；修复机构自有登录成员可能被错误关闭，以及尚未读取模型的挂起请求使用错误模型的问题。
