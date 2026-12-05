@@ -25,36 +25,36 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Read pinned upstream lock
         id: upstream
         run: python3 scripts/read-upstream-lock.py --format github-output >> "$GITHUB_OUTPUT"
 
       - name: Check out the locked upstream core
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: ${{ steps.upstream.outputs.repository }}
           ref: ${{ steps.upstream.outputs.revision }}
           path: build-tmp/upstream
           persist-credentials: false
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '8.10.2'
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version: ${{ steps.upstream.outputs.go_version }}
           cache-dependency-path: build-tmp/upstream/go.sum
 
       - name: Prepare Node for the embedded browser module regression
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '22'
 
@@ -86,7 +86,7 @@ jobs:
 
       - name: Upload JVM regression reports even on failure
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: regression-reports-${{ github.sha }}
           path: |
@@ -106,7 +106,7 @@ jobs:
           node --version
           go test -tags nogui ./internal/access -count=1 -timeout=3m
           go test -json -tags nogui,mobile ./internal/gateway ./internal/gui ./internal/cli ./internal/provider -run '^TestMobile' -count=1 -timeout=3m | tee ../mobile-go-tests.jsonl
-          go test -json -tags nogui,androidhost ./internal/gateway ./internal/gui ./internal/cli ./internal/provider ./internal/plugin -run '^Test(AndroidHost|Mobile)' -count=1 -timeout=3m | tee ../androidhost-go-tests.jsonl
+          go test -json -tags nogui,androidhost ./internal/androiddns ./internal/access ./internal/gateway ./internal/gui ./internal/cli ./internal/provider ./internal/plugin -run '^Test(AndroidHost|Mobile|Servers|DialFor|UpstreamFor|Netd|NoNetd|RenameMovesEveryProviderRef|HealRenamedMovesWhatARenameLeft|FoldMovesProviderRefs|RenameMovesDisabledAndModelPicks|MoveProviderMovesKeys)' -count=1 -timeout=3m | tee ../androidhost-go-tests.jsonl
 
       - name: Host integration smoke with a synthetic upstream
         working-directory: build-tmp/upstream
@@ -146,7 +146,7 @@ jobs:
 
       - name: Upload core regression evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: core-regression-${{ github.sha }}
           path: |
@@ -166,23 +166,23 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Read pinned upstream lock
         id: upstream
         run: python3 scripts/read-upstream-lock.py --format github-output >> "$GITHUB_OUTPUT"
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: ${{ steps.upstream.outputs.repository }}
           ref: ${{ steps.upstream.outputs.revision }}
           path: build-tmp/upstream
           persist-credentials: false
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '8.10.2'
       - name: Identify Android compiler version
@@ -194,7 +194,7 @@ jobs:
 
       - name: Restore exact Android test payloads
         id: test-core-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: |
             build-tmp/magpie-mobile-android-x86_64
@@ -203,7 +203,7 @@ jobs:
             build-tmp/bun-x86_64.zip
           key: ${{ runner.os }}-androidhost-x86_64-go${{ steps.upstream.outputs.go_version }}-ndk${{ steps.ndk.outputs.version }}-${{ steps.upstream.outputs.revision }}-${{ hashFiles('patches/mobile/**', 'upstream.lock.properties', 'scripts/apply-mobile-core.py', 'scripts/read-upstream-lock.py', 'scripts/build-android-test-runtime.sh') }}
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         if: steps.test-core-cache.outputs.cache-hit != 'true'
         with:
           go-version: ${{ steps.upstream.outputs.go_version }}
@@ -217,7 +217,7 @@ jobs:
           bash scripts/build-android-test-runtime.sh build-tmp/upstream
       - name: Save verified Android test payloads
         if: steps.test-core-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: |
             build-tmp/magpie-mobile-android-x86_64
@@ -246,7 +246,7 @@ jobs:
           script: bash scripts/run-android-plugin-tests.sh
       - name: Upload actual Android runtime reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: android-plugin-runtime-${{ github.sha }}
           path: |
@@ -282,7 +282,7 @@ jobs:
               json.dump(result, output, indent=2)
           print(json.dumps(result, indent=2))
           PY
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: arm64-runner-capabilities-${{ github.sha }}
           path: arm64-runner-capabilities.json
