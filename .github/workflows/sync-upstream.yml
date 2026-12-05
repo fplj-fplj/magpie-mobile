@@ -47,7 +47,7 @@ jobs:
           echo "base=$BASE_BRANCH" >> "$GITHUB_OUTPUT"
         id: base
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ env.BASE_BRANCH }}
           token: ${{ secrets.MAGPIE_SYNC_TOKEN || github.token }}
@@ -73,7 +73,7 @@ jobs:
 
       - name: Check out the detected upstream revision
         if: steps.detect.outputs.update_available == 'true'
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: ${{ steps.upstream.outputs.repository }}
           ref: ${{ steps.detect.outputs.revision }}
@@ -98,7 +98,7 @@ jobs:
 
       - name: Upload sync report and exact adaptation patch
         if: always() && steps.detect.outputs.update_available == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: upstream-sync-${{ steps.detect.outputs.tag }}-${{ github.run_id }}
           path: build-tmp/upstream-sync/
