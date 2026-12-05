@@ -220,8 +220,11 @@ internal fun ModelSelectionSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.86f)
                 .imePadding()
+                // Apply the height fraction to the area above the keyboard. If the fraction
+                // is measured first, the IME inset can push empty-state content below the
+                // visible sheet while a search is active.
+                .fillMaxHeight(0.86f)
                 .padding(horizontal = UiSpacing.medium)
                 .testTag("model-selection-sheet")
                 .semantics { testTagsAsResourceId = true },
