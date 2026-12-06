@@ -10,7 +10,9 @@
 
 `v0.1.5782` 同时带入上游网关重试、缓存与推理处理修复。Android 宿主仍由 APK 更新流程管理原生载荷；上游桌面自动更新路径保留 Android policy 早退。
 
-Actions 另选择 53 项上游顶层用例，覆盖推理回填、缓存计数、no-channel 恢复、首 token 重试、message_start 用量、代理组、llama.cpp decision 与语音模型。共享 gateway 和代理 API fixture 不携带 Android 凭据，使用 `nogui` 验证共同算法；provider、netproxy 和语音模型状态使用 `nogui,androidhost`。正式 Android caller key 与 editor proof 仍由既有 Android host 回归验证，认证边界没有放宽。三份新增 JSONL 在失败时也上传。
+Actions 另选择 54 项上游顶层用例，覆盖推理回填、缓存计数、no-channel 恢复、首 token 重试、message_start 用量、代理组、llama.cpp decision、导入 API 与语音模型。共享 gateway 和 GUI API fixture 不携带 Android 凭据，使用 `nogui` 验证共同算法；provider、netproxy 和语音模型状态使用 `nogui,androidhost`。正式 Android caller key 与 editor proof 仍由既有 Android host 回归验证，认证边界没有放宽。新增 JSONL 在失败时也上传。
+
+首次 5782 候选的 [Validation `47584242920`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/47584242920) 中，JVM 1,155 项及 Android 35 项全部通过，但跨包 Go 筛选中的 `Servers` 前缀误选了上游新增的 GUI `TestServersImportSome`，该桌面 fixture 因缺少 Android 管理凭据被拒绝。修正后 DNS 用例限制在 `internal/androiddns` 包，GUI 导入用例加入共享 `nogui` 回归；保留 Android 的 401 边界，并对修正后的精确提交重新完整验证。
 
 Actions workflow 更新到支持 Node 24 的维护版本，并保留现有 Java 17、Go 版本、Node 22、Gradle 与缓存、artifact 参数。最终验证和签名构建必须在应用版本号、上游锁及工作流改动都确定后的同一提交上运行。
 
