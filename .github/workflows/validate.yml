@@ -106,7 +106,43 @@ jobs:
           node --version
           go test -tags nogui ./internal/access -count=1 -timeout=3m
           go test -json -tags nogui,mobile ./internal/gateway ./internal/gui ./internal/cli ./internal/provider -run '^TestMobile' -count=1 -timeout=3m | tee ../mobile-go-tests.jsonl
-          go test -json -tags nogui,androidhost ./internal/androiddns ./internal/access ./internal/gateway ./internal/gui ./internal/cli ./internal/provider ./internal/plugin -run '^Test(AndroidHost|Mobile|Servers|DialFor|UpstreamFor|Netd|NoNetd|RenameMovesEveryProviderRef|HealRenamedMovesWhatARenameLeft|FoldMovesProviderRefs|RenameMovesDisabledAndModelPicks|MoveProviderMovesKeys)' -count=1 -timeout=3m | tee ../androidhost-go-tests.jsonl
+          # DNS names such as TestServers* must not select unrelated GUI APIs.
+          go test -json -tags nogui,androidhost ./internal/androiddns -run '^Test(ServersReadsNameserverLines|ServersSkipsWhatNamesNone|DialForLeavesAResolvConfAlone|UpstreamForMovesOnlyTheFallbacks|NetdAnswersGoOnAndroid|NetdsNoSuchHostEndsTheLookup|NetdFailingSendsGoToTermuxsServer|NoNetdIsTheDialsError)$' -count=1 -timeout=3m | tee ../androiddns-go-tests.jsonl
+          go test -json -tags nogui,androidhost ./internal/access ./internal/gateway ./internal/gui ./internal/cli ./internal/provider ./internal/plugin -run '^Test(AndroidHost|Mobile)|^Test(RenameMovesEveryProviderRef|HealRenamedMovesWhatARenameLeft|FoldMovesProviderRefs|RenameMovesDisabledAndModelPicks|MoveProviderMovesKeys)$' -count=1 -timeout=3m | tee ../androidhost-go-tests.jsonl
+
+      - name: Run shared upstream gateway and GUI API regressions
+        working-directory: build-tmp/upstream
+        timeout-minutes: 8
+        env:
+          CGO_ENABLED: '0'
+        run: |
+          set -euo pipefail
+          # These upstream fixtures use local fake vendors but omit Android
+          # caller keys/editor proof. Test the shared behavior with nogui;
+          # the Android-host suite above retains its authentication assertions.
+          gateway_tests='^Test('
+          gateway_tests+='GrokBuildGetsItsReasoningBack|RecalledReasoningTranslated|ReasoningRecallBounds|RecallLeavesBodyAlone|MistralGetsItsThinkingBack|'
+          gateway_tests+='AnthropicInputHoldingTheCacheCountsItOnce|AnthropicInputApartFromTheCacheAsTold|ChatPromptHoldingTheCacheCountsItOnce|CacheTakenOutBounds|'
+          gateway_tests+='NoChannelOnOneAPIGoesToTheNext|NoChannelWithNothingElseIsTheError|NoChannelAs404FromAFork|NoChannelForNowIsAskedAgainLater|NoChannelLeavesAWrongEndpointMark|'
+          gateway_tests+='LastOneSlowIsAskedAgainOnANewConnection|LastOneSlowDoesNotRest|LastOneSlowIsAskedAgainOnce|LastOneSlowWithoutFirstTokenWaits|GroupsLastMemberSlowIsAskedAgain|GroupSlowLastWithNobodyBriefIsAskedAgain|'
+          gateway_tests+='GroupSlowMemberAsksTheMemberLeftOut|GroupFirstTokenFailsOver|NestedGroupFirstToken|ProviderFirstTokenFailsOver|ProviderFirstTokenOverTheGroups|'
+          gateway_tests+='SpeechPickServesEveryRoute|SpeechPickServesPages|SpeechPickOff|SpeechPickMissing|SpeechPickGroup|'
+          gateway_tests+='PromptUsageOnMessageStart|MessageStartTellsEstimateWhenUncounted|MessageStartKeepsUpstreamCount|MessageStartChatFirstChunkCountStands|StartFillSplitAnywhere|MessageStartTellsEstimateAsSent)$'
+          go test -json -tags nogui ./internal/gateway -run "$gateway_tests" -count=1 -timeout=5m | tee ../upstream-shared-gateway-tests.jsonl
+          go test -json -tags nogui ./internal/gui -run '^Test(SavedProxyGroup|ServersImportSome)$' -count=1 -timeout=3m | tee ../upstream-shared-gui-api-tests.jsonl
+
+      - name: Run Android-host upstream provider, proxy and speech regressions
+        working-directory: build-tmp/upstream
+        timeout-minutes: 5
+        env:
+          CGO_ENABLED: '0'
+        run: |
+          set -euo pipefail
+          # Local transports, captured fixtures and temporary settings only.
+          service_tests='^Test('
+          service_tests+='GroupFirstDeadSecondCarries|GroupLowestLatency|GroupUpstreamErrorStays|GroupMemberBackAfterItsWait|GroupMemberWaitDoubles|GroupBodyReadOnceTriedOnce|GroupAsTheGlobalProxy|GroupSavedForOlderVersions|GroupTunnelRefusedMovesOn|GroupNoSecondSendAfterTheConnection|'
+          service_tests+='LlamaCppSavedProviderGetsDecisionAPI|LlamaCppDecisionModels|ListedLlamaCppDecideBoundaries|LlamaCppAddressMovesDecisionURL|MistralModelAPIAsksTheKind|SpeechModelsListed)$'
+          go test -json -tags nogui,androidhost ./internal/netproxy ./internal/provider ./internal/gui -run "$service_tests" -count=1 -timeout=3m | tee ../upstream-androidhost-services-tests.jsonl
 
       - name: Host integration smoke with a synthetic upstream
         working-directory: build-tmp/upstream
@@ -151,7 +187,11 @@ jobs:
           name: core-regression-${{ github.sha }}
           path: |
             build-tmp/mobile-go-tests.jsonl
+            build-tmp/androiddns-go-tests.jsonl
             build-tmp/androidhost-go-tests.jsonl
+            build-tmp/upstream-shared-gateway-tests.jsonl
+            build-tmp/upstream-shared-gui-api-tests.jsonl
+            build-tmp/upstream-androidhost-services-tests.jsonl
             build-tmp/official-plugin-smoke.txt
             build-tmp/plugin-host-race.txt
             build-tmp/mobile-discovery-tls.json

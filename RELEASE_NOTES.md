@@ -1,9 +1,10 @@
-## Magpie-Mobile 0.1.80-upstream-v0.1.5760
+## Magpie-Mobile 0.1.80-upstream-v0.1.5782
 
-- 上游核心升级至 Magpie `v0.1.5760`（`f60ad52892c287b6b96214e6f7c15e831035c8a3`），Android 宿主核心 `0.1.5760-androidhost.4`；同步 Android DNS、提供商重命名与引用迁移等上游修复。
+- 上游核心升级至 Magpie `v0.1.5782`（`93c509fd49397c4d6e5327b2cd6e5a21fd08fd19`），Android 宿主核心 `0.1.5782-androidhost.4`；同步 Android DNS、提供商重命名与引用迁移，以及网关重试、缓存和推理处理等上游修复。
 - 修复模型选择器在搜索无匹配结果且键盘弹出时，空状态被输入法遮挡的问题；保留无匹配项断言并按弹窗和输入法边界布局。
-- 扩展 Android host Go 检查，覆盖 Android DNS 与 provider rename/heal/fold 路径；GitHub Actions 迁移到 Node 24 运行时兼容版本。
-- 应用版本 `0.1.80` / versionCode `81`，固定上游 Magpie `v0.1.5760`。
+- 扩展 Actions 回归，覆盖 Android DNS、provider rename/heal/fold，以及新版网关、代理组、llama.cpp decision 和语音模型路径；GitHub Actions 迁移到 Node 24 运行时兼容版本。
+- 修正 DNS 测试名称筛选跨包选中 GUI 导入用例、导致 Android 管理鉴权失败的问题；DNS 与 GUI 回归按各自构建路线执行。
+- 应用版本 `0.1.80` / versionCode `81`，固定上游 Magpie `v0.1.5782`。
 
 ## Magpie-Mobile 0.1.79-upstream-v0.1.5643（已发布）
 
