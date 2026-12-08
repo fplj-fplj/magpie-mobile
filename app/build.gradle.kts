@@ -27,7 +27,7 @@ android {
         minSdk = 29
         targetSdk = 35
         versionCode = 81
-        versionName = "0.1.80-upstream-v0.1.5954"
+        versionName = "0.1.80-upstream-v0.1.5955"
         buildConfigField("String", "CORE_VERSION", buildConfigString(upstreamLockValue("coreVersion")))
         buildConfigField("String", "UPSTREAM_TAG", buildConfigString(upstreamLockValue("tag")))
         buildConfigField("String", "UPSTREAM_SHA", buildConfigString(upstreamLockValue("revision")))
