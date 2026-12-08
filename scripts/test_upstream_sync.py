@@ -331,6 +331,56 @@ class UpstreamSyncTests(unittest.TestCase):
             r'if !agentsHere\(\) \{\s+return true, "no-agents"\s+\}',
         )
 
+    def test_android_plugin_restart_keeps_backoff_and_refreshes_credentials_first(self):
+        host = self.repo / "internal/plugin/host.go"
+        host.parent.mkdir(parents=True)
+        mobile = (
+            "\tif androidHostBridgeNeedsRefresh() {\n"
+            "\t\thostStale.Store(true)\n"
+            "\t}\n"
+            "\tif hostStale.Swap(false) && current != nil {\n"
+            "\t\tgo current.retire()\n"
+            "\t\tcurrent = nil\n"
+        )
+        upstream = (
+            "\tif current == nil {\n"
+            "\t\thostStale.Store(false)\n"
+            "\t} else if hostStale.Load() {\n"
+            "\t\tif wait := staleWait(current); wait > 0 {\n"
+            "\t\t\t// the plugins keep changing: this host goes on until it has\n"
+            "\t\t\t// lived its wait (staleWait), then the change is taken\n"
+            "\t\t\tstaleLater(wait)\n"
+            "\t\t} else if hostStale.Swap(false) {\n"
+            "\t\t\tstaleRetired(current)\n"
+            "\t\t\tgo current.retire()\n"
+            "\t\t\tcurrent = nil\n"
+            "\t\t}\n"
+        )
+        for first, second in ((upstream, mobile), (mobile, upstream)):
+            with self.subTest(first=first):
+                host.write_text(
+                    "package plugin\nfunc getLocked(ctx context.Context) (*host, error) {\n"
+                    "<<<<<<< ours\n" + first + "=======\n" + second + ">>>>>>> theirs\n"
+                    "\t}\n\treturn start(ctx)\n}\n",
+                    encoding="utf-8",
+                )
+                self.assertEqual(
+                    "internal/plugin/host.go",
+                    sync.auto_resolve_conflict_file(self.repo, "internal/plugin/host.go"),
+                )
+                merged = host.read_text(encoding="utf-8")
+                self.assertNotIn("<<<<<<<", merged)
+                bridge = (
+                    "\tif androidHostBridgeNeedsRefresh() && current != nil {\n"
+                    "\t\tgo current.retire()\n\t\tcurrent = nil\n\t}\n"
+                )
+                self.assertIn(bridge + upstream + "\t}\n", merged)
+                self.assertIn("\treturn start(ctx)\n", merged)
+        self.assertIsNone(sync.merge_android_plugin_restart(
+            mobile, upstream.replace("staleLater(wait)", "differentPolicy(wait)"),
+        ))
+        self.assertIsNone(sync.merge_android_plugin_restart(mobile, mobile))
+
     def test_android_web_handler_keeps_artifact_routes_inside_session_proof(self):
         web = self.repo / "internal/gui/web.go"
         web.parent.mkdir(parents=True)

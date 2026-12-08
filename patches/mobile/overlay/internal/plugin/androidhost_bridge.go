@@ -6,6 +6,7 @@ import (
 	"log"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/yetone/magpie/internal/mobilepolicy"
 )
@@ -13,6 +14,7 @@ import (
 var bridgeProviderMu sync.Mutex
 var bridgeProvider func() (string, error)
 var bridgeRefresh func() bool
+var bridgeRestart atomic.Bool
 
 // The higher management layer owns the credential store. These callbacks
 // avoid an import cycle through access -> provider -> plugin.
@@ -36,6 +38,9 @@ func androidHostBridgeNeedsRefresh() bool {
 	if !mobilepolicy.FullAdmin {
 		return false
 	}
+	if bridgeRestart.Swap(false) {
+		return true
+	}
 	bridgeProviderMu.Lock()
 	refresh := bridgeRefresh
 	bridgeProviderMu.Unlock()
@@ -45,6 +50,7 @@ func androidHostBridgeNeedsRefresh() bool {
 // Called after an authenticated explicit recovery; current requests may drain
 // on their old host while future requests use the new credential.
 func AndroidHostBridgeChanged() {
+	bridgeRestart.Store(true)
 	hostStale.Store(true)
 	changed()
 }

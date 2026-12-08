@@ -1,6 +1,22 @@
 # 0.1.80 发布验收记录
 
-验证候选版本 `0.1.80-upstream-v0.1.5782` / versionCode `81`。上游 Magpie 固定于 `v0.1.5782`，revision `93c509fd49397c4d6e5327b2cd6e5a21fd08fd19`；Android 宿主核心 `0.1.5782-androidhost.4`。此为 2026-12-05 23:36 UTC 准备最终候选时检测到的最新稳定版本。
+当前验证候选为 `0.1.80-upstream-v0.1.5954` / versionCode `81`，上游 revision `12548566cf8b57700693af867eecc0de90297d8e`，Android 宿主核心 `0.1.5954-androidhost.4`。全部构建、测试和签名验收均在 GitHub Actions 执行；此候选尚未发布。
+
+## 2026-12-08 Actions 修复与稳定版跟进
+
+[定时同步 `48079541153`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/48079541153) 在适配 `v0.1.5941` 时失败：上游给插件宿主加入连续重启退避，与 Android 的凭据刷新入口同时修改 `internal/plugin/host.go` 中的 `getLocked`。同步器只识别这两段已审阅代码的确切冲突，保留完整上游退避分支，并在其前处理 Android 凭据刷新；未识别的变化继续保留冲突并中止。准备期间上游先后发布了 `v0.1.5951` 和 `v0.1.5954`，本候选固定到后者。
+
+插件文件反复变化时仍复用尚在退避期的宿主。Android 专用 Key 临近过期或用户显式恢复连接时，后续调用立即切换宿主，旧请求继续沿原有 retire 路径结束；凭据刷新不等待插件文件变化的退避。新增回归同时检查普通变化的退避和凭据变化的立即切换，Actions 使用固定哈希的 Bun 执行这些检查及上游相关用例的 race 回归。
+
+上游新增 `stateGatewayMode`，管理页每次读取状态时会重新判定网关模式。Android 分支复用启动时的宿主模式判定，避免无本机 Agent 的手机在刷新后隐藏管理功能；显式开关与 `--gateway` 的优先级继续保留。新增 Android 宿主回归覆盖自动模式、显式开关、启动参数及状态读取已发现 Agent 的情况。
+
+`v0.1.5954` 进一步修复旧会话缓存首次读取后的二进制改写，优化分组价格读取，并允许有 Memory 权限但限制模型的 Key 读取 Library 技能，继续拒绝受 MCP 列表限制的 Key。Actions 显式加入上游的缓存改写、价格读取复用和技能权限回归，并分别保留报告；会话缓存检查使用 Android host 编译标签。
+
+[Validation `47585662700`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/47585662700) 的 Android 报告记录 35 项中 1 项失败，异常为 `performMeasureAndLayout called during measure layout`，发生在提供商用例的初始 `setContent`，尚未执行草稿编辑。后续 `v0.1.5833` 和 `v0.1.5901` 分支虽已通过完整 Validation，但不据此宣称该测量时序已经修复。本候选先让外层界面完成挂载，再显示会发起异步读取的提供商面板；保留全部既有断言，并在完整套件后增加三轮独立提供商回归，以 Actions 的实际结果评估这项修正。
+
+## v0.1.5782 早期候选记录
+
+早期候选为 `0.1.80-upstream-v0.1.5782` / versionCode `81`。当时上游固定于 `v0.1.5782`，revision `93c509fd49397c4d6e5327b2cd6e5a21fd08fd19`，核心 `0.1.5782-androidhost.4`；该标签是 2026-12-05 23:36 UTC 检测到的最新稳定版本。
 
 先从已发布的 `v0.1.5643` 适配到 `v0.1.5760`，随后同步工作暂停期间发布的 `v0.1.5782`。两次三方合并均无冲突，保留 13 个整文件补丁与 28 个 overlay；第二次同步见 [Actions `47583347524`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/47583347524)。
 

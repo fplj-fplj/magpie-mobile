@@ -437,7 +437,7 @@ class ProviderPanelInstrumentedTest {
         block: (() -> Unit) -> Unit,
     ) {
         val source = FixtureConnection(peer)
-        val visible = mutableStateOf(true)
+        val visible = mutableStateOf(false)
         val externalRevision = mutableStateOf(0)
         val cache = ViewModelProvider(compose.activity)[ProviderListCacheViewModel::class.java]
         compose.setContent {
@@ -460,6 +460,7 @@ class ProviderPanelInstrumentedTest {
             }
         }
         try {
+            compose.runOnIdle { visible.value = true }
             if (awaitList) {
                 awaitEnabled(ROW)
                 assertEquals("The enabled initial list must come from one GET", 1, peer.listCount)

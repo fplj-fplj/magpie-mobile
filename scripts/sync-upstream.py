@@ -535,6 +535,38 @@ def normalize_android_gateway_mode(text: str) -> str:
     return text
 
 
+def merge_android_plugin_restart(ours: str, theirs: str) -> str | None:
+    mobile = '''if androidHostBridgeNeedsRefresh() {
+	hostStale.Store(true)
+}
+if hostStale.Swap(false) && current != nil {
+	go current.retire()
+	current = nil'''
+    upstream = '''if current == nil {
+	hostStale.Store(false)
+} else if hostStale.Load() {
+	if wait := staleWait(current); wait > 0 {
+		// the plugins keep changing: this host goes on until it has
+		// lived its wait (staleWait), then the change is taken
+		staleLater(wait)
+	} else if hostStale.Swap(false) {
+		staleRetired(current)
+		go current.retire()
+		current = nil
+	}'''
+    sides = {textwrap.dedent(side).strip() for side in (ours, theirs)}
+    if sides != {mobile, upstream}:
+        return None
+    bridge = '''if androidHostBridgeNeedsRefresh() && current != nil {
+	go current.retire()
+	current = nil
+}
+'''
+    first_line = next(line for line in ours.splitlines() if line.strip())
+    indent = re.match(r"^[ \t]*", first_line).group(0)
+    return textwrap.indent(bridge + upstream, indent) + "\n"
+
+
 def auto_resolve_conflict_file(root: Path, name: str) -> str | None:
     path = APPLIER.safe_path(root, name)
     try:
@@ -568,6 +600,8 @@ def auto_resolve_conflict_file(root: Path, name: str) -> str | None:
             merged = merge_android_backup_export_handler(ours, theirs)
         if merged is None and name == "internal/gui/gatewaymode.go":
             merged = merge_android_gateway_mode(ours, theirs)
+        if merged is None and name == "internal/plugin/host.go":
+            merged = merge_android_plugin_restart(ours, theirs)
         return merged if merged is not None else match.group(0)
 
     updated = CONFLICT_BLOCK.sub(resolve, text)
