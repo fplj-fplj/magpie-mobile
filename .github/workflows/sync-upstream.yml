@@ -135,7 +135,7 @@ jobs:
           exit 1
 
       - name: Validate the generated package and worktree
-        if: steps.adapt.outputs.code == '0'
+        if: steps.adapt.outcome == 'success' && steps.adapt.outputs.code == '0'
         run: |
           set -euo pipefail
           python3 scripts/test_upstream_sync.py
@@ -147,7 +147,7 @@ jobs:
 
       - name: Create and push the adaptation branch
         id: branch
-        if: steps.adapt.outputs.code == '0'
+        if: steps.adapt.outcome == 'success' && steps.adapt.outputs.code == '0'
         run: |
           set -euo pipefail
           tag="${{ steps.detect.outputs.tag }}"
@@ -167,7 +167,7 @@ jobs:
 
       - name: Create or update the adaptation pull request
         id: pr
-        if: steps.adapt.outputs.code == '0'
+        if: steps.adapt.outcome == 'success' && steps.adapt.outputs.code == '0'
         run: |
           set -euo pipefail
           body="${RUNNER_TEMP:?}/upstream-sync-pr.md"
@@ -197,7 +197,7 @@ jobs:
           fi
 
       - name: Explicitly dispatch exact-branch Validation and signed build
-        if: steps.adapt.outputs.code == '0'
+        if: steps.adapt.outcome == 'success' && steps.adapt.outputs.code == '0'
         run: |
           set -euo pipefail
           branch="${{ steps.branch.outputs.name }}"
