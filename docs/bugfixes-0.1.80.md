@@ -1,6 +1,6 @@
 # 0.1.80 发布验收记录
 
-当前验证候选为 `0.1.80-upstream-v0.1.5955` / versionCode `81`，上游 revision `952114c4cd66891c7732f6af61ceca30e2330591`，Android 宿主核心 `0.1.5955-androidhost.4`。全部构建、测试和签名验收均在 GitHub Actions 执行；此候选尚未发布。
+当前验证候选为 `0.1.80-upstream-v0.1.6044` / versionCode `81`，上游 revision `837a66f9cbb6a92d7ef0c755d9e84685c36a6922`，Android 宿主核心 `0.1.6044-androidhost.4`。全部构建、测试和签名验收均在 GitHub Actions 执行；此候选尚未发布。
 
 ## 2026-12-08 Actions 修复与稳定版跟进
 
@@ -20,7 +20,15 @@
 
 同步工作流在无需更新时仍进入依赖 adapt 输出 code 的后续步骤，原因是跳过步骤的空输出与数值零的比较。维护分支与默认分支现均要求 adapt outcome 为 success；默认分支[同步运行 `48113678822`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/48113678822) 已确认锁为最新版时正确跳过后续生成、PR 与构建派发。
 
-2026-12-08 17:16 UTC 上游发布 `v0.1.5955`，仅将 Cursor mover 的插件最低版本从 `0.2.75` 提升为 `0.2.78`，对应工具返回图片保留在工具结果中的插件修复。本候选继续同步到该版本，Actions 同时覆盖上游 Cursor 迁移、已迁移插件更新及内置迁移提示回归；最终提交仍需独立通过全部 Validation 与签名构建。
+2026-12-08 17:16 UTC 上游发布 `v0.1.5955`，仅将 Cursor mover 的插件最低版本从 `0.2.75` 提升为 `0.2.78`，对应工具返回图片保留在工具结果中的插件修复。提交 `064fbddfedb03a8c3ee5a9bec7ae889d478377b1` 的 [Validation `48119581601`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/48119581601) 与[签名构建 `48119694353`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/48119694353) 均通过。JVM 1,155 项、Android 完整套件 35 项及三轮提供商用例各 10 项均无失败、错误或跳过；归档 Go 与 race 报告没有跳过用例，凭据刷新、消息用量和 Cursor 迁移回归实际通过。APK SHA-256 为 `3042dc9b6f2d821bea0f6d6259f78022441328c9e56da13dfbc8734370c031dd`，独立 APK 与签名 bundle 内 APK 相同，两个 ZIP 摘要均与 GitHub artifact digest 一致；没有发布 Release。
+
+## 2026-12-09 跟进 v0.1.6044
+
+2026-12-09 15:59 UTC 发布的稳定版为 `v0.1.6044`。从已验证的 5955 适配到该版本，13 个源码补丁与 29 个 overlay 均保留，三方合并无冲突，Go 继续使用 `1.26.8`。有上游变化的适配文件为网关、管理 API、网页登录、插件宿主和 provider；Android 管理鉴权、专用插件 Key 与凭据刷新路径继续保留。
+
+上游宿主退休前先与调用接纳同步，尚未发出的调用交给替代宿主；这与 Android 凭据刷新使用的 retire 路径直接相关。Actions 将三个上游停止/交接用例与现有凭据刷新、退避用例一起执行 race 检查。中间件在超时后退出本次请求，后续调用不会被前次迟到的中断影响；Actions 另执行五项上游超时、慢调用和恢复用例并归档 JSONL。
+
+其余上游更新包含网关请求解析与缓存优化、搜索和 web_fetch 协议兼容、插件用量字段及共享目录扫描优化。这里只记录已纳入的源码行为；第三方真实账号与 ARM64 真机未在本次流程中验证。6044 候选的最终提交需要独立通过完整 Validation、签名构建和产物核验。
 
 ## v0.1.5782 早期候选记录
 

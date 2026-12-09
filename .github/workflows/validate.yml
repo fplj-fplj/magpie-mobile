@@ -185,7 +185,8 @@ jobs:
         run: |
           set -euo pipefail
           bun --version
-          go test -json -race -tags nogui,androidhost ./internal/plugin ./internal/gui -run '^TestAndroidHost(Bridge|HostJS|PluginGateway|Imported|ImportFailure|OtherLocal)|^Test(PathPluginWritingItsFolderRunsOnce|PathPluginChangingItsCodeBacksOff|StaleWaitTakesTheChange)$' -count=1 -timeout=3m | tee ../plugin-host-race.txt
+          go test -json -race -tags nogui,androidhost ./internal/plugin ./internal/gui -run '^TestAndroidHost(Bridge|HostJS|PluginGateway|Imported|ImportFailure|OtherLocal)|^Test(PathPluginWritingItsFolderRunsOnce|PathPluginChangingItsCodeBacksOff|StaleWaitTakesTheChange|StoppedHostTakesNoCall|CallGoesToTheHostThatTookOver|IdleStopAndAdmitDoNotInterleave)$' -count=1 -timeout=3m | tee ../plugin-host-race.txt
+          go test -json -race -tags nogui,androidhost ./internal/middleware -run '^Test(LateInterruptSparesTheNextCall|LimitStopsAHookStillRunning|SlowHookStillApplied|OutOfTimeSitsOutTheRequest|StuckOnEventCutOnce)$' -count=1 -timeout=3m | tee ../middleware-race-tests.jsonl
 
       - name: Upload core regression evidence
         if: always()
@@ -202,6 +203,7 @@ jobs:
             build-tmp/upstream-androidhost-sessions-tests.jsonl
             build-tmp/official-plugin-smoke.txt
             build-tmp/plugin-host-race.txt
+            build-tmp/middleware-race-tests.jsonl
             build-tmp/mobile-discovery-tls.json
             build-tmp/androidhost-discovery-tls.json
             build-tmp/mobile-chat-profile.json
