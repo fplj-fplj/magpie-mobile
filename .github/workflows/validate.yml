@@ -135,9 +135,13 @@ jobs:
           gateway_tests+='LastOneSlowIsAskedAgainOnANewConnection|LastOneSlowDoesNotRest|LastOneSlowIsAskedAgainOnce|LastOneSlowWithoutFirstTokenWaits|GroupsLastMemberSlowIsAskedAgain|GroupSlowLastWithNobodyBriefIsAskedAgain|'
           gateway_tests+='GroupSlowMemberAsksTheMemberLeftOut|GroupFirstTokenFailsOver|NestedGroupFirstToken|ProviderFirstTokenFailsOver|ProviderFirstTokenOverTheGroups|'
           gateway_tests+='SpeechPickServesEveryRoute|SpeechPickServesPages|SpeechPickOff|SpeechPickMissing|SpeechPickGroup|'
-          gateway_tests+='PromptUsageOnMessageStart|MessageStartTellsEstimateWhenUncounted|MessageStartKeepsUpstreamCount|MessageStartChatFirstChunkCountStands|StartFillSplitAnywhere|MessageStartTellsEstimateAsSent|HubSkillsOnlyWithAKeyFromThere)$'
+          gateway_tests+='PromptUsageOnMessageStart|MessageStartTellsEstimateWhenUncounted|MessageStartKeepsUpstreamCount|MessageStartChatFirstChunkCountStands|StartFillSplitAnywhere|MessageStartTellsEstimateAsSent|HubSkillsOnlyWithAKeyFromThere|UnshownCardStartsNoStream|ShownToIsWhatEncodersDraw|DshCompactFitsAnotherModel|DshCompactFitsNeedsTheWindow|DshCompactFitsOnlyWhenOut|StrictGoneRefused|StrictRepinnedMemberIsGone|StrictRepinnedRoutedAnew|PinOf|SticksWrittenAConversationAtATime)$'
           go test -json -tags nogui ./internal/gateway -run "$gateway_tests" -count=1 -timeout=5m | tee ../upstream-shared-gateway-tests.jsonl
-          go test -json -tags nogui ./internal/gui -run '^Test(SavedProxyGroup|ServersImportSome|SavingsPriceMembersOnceAMinute)$' -count=1 -timeout=3m | tee ../upstream-shared-gui-api-tests.jsonl
+          go test -json -tags nogui ./internal/gui -run '^Test(SavedProxyGroup|ServersImportSome|SavingsPriceMembersOnceAMinute|CallerKeyModelsRoutes|CallerKeyAccountsRoutes|CallerKeyModelsOfferDeciders|CallerKeyModelsOfferImageAndVideoModels|CallerKeyModelsOfferAnEmptyProviderWhole|CallerKeyModelsOfferDecisionGroups|CallerKeyModelsForANameAreTheKeys)$' -count=1 -timeout=3m | tee ../upstream-shared-gui-api-tests.jsonl
+          go test -json -tags nogui ./internal/sessions -run '^Test(CallsSharedMessageAcrossFiles|KeptCallsSharedMessage|CallsSharedMessageReporterCase)$' -count=1 -timeout=3m | tee ../upstream-shared-sessions-tests.jsonl
+          go test -json -tags nogui ./internal/tuidrive -run '^TestRepliesAcrossTerminalReads$' -count=1 -timeout=3m | tee ../upstream-shared-tuidrive-tests.jsonl
+          go test -json -tags nogui ./internal/agent -run '^TestGrokURLReadOnce$' -count=1 -timeout=3m | tee ../upstream-shared-agent-tests.jsonl
+          go test -json -tags nogui ./internal/library -run '^TestBiliServeDetectsOncePerLook$' -count=1 -timeout=3m | tee ../upstream-shared-library-tests.jsonl
 
       - name: Run Android-host upstream provider, proxy, speech and cache regressions
         working-directory: build-tmp/upstream
@@ -149,8 +153,9 @@ jobs:
           # Local transports, captured fixtures and temporary settings only.
           service_tests='^Test('
           service_tests+='GroupFirstDeadSecondCarries|GroupLowestLatency|GroupUpstreamErrorStays|GroupMemberBackAfterItsWait|GroupMemberWaitDoubles|GroupBodyReadOnceTriedOnce|GroupAsTheGlobalProxy|GroupSavedForOlderVersions|GroupTunnelRefusedMovesOn|GroupNoSecondSendAfterTheConnection|'
-          service_tests+='LlamaCppSavedProviderGetsDecisionAPI|LlamaCppDecisionModels|ListedLlamaCppDecideBoundaries|LlamaCppAddressMovesDecisionURL|MistralModelAPIAsksTheKind|SpeechModelsListed|MovedBuiltinsSayTheirPlugin|MoveCursor|KeepMovedCurrent)$'
+          service_tests+='LlamaCppSavedProviderGetsDecisionAPI|LlamaCppDecisionModels|ListedLlamaCppDecideBoundaries|LlamaCppAddressMovesDecisionURL|MistralModelAPIAsksTheKind|SpeechModelsListed|MovedBuiltinsSayTheirPlugin|MoveCursor|KeepMovedCurrent|KeeperLogsOnlyWhatTheHostDidnt|GroupNoRerouteIsStrictsOnly|BalanceHistoryMoveKeptThenWritten|BalanceHistoryMoveCopiesNothingElse)$'
           go test -json -tags nogui,androidhost ./internal/netproxy ./internal/provider ./internal/gui -run "$service_tests" -count=1 -timeout=3m | tee ../upstream-androidhost-services-tests.jsonl
+          go test -json -tags nogui,androidhost ./internal/provider -run '^Test(TimedReadsShareOneClock|QuotaEvery|KeepQuotasReadReads|KeptOnlyAsksNoVendor)$' -count=1 -timeout=3m | tee ../upstream-androidhost-provider-quota-tests.jsonl
           go test -json -tags nogui,androidhost ./internal/sessions -run '^TestGobShardWrittenAgainInBinary$' -count=1 -timeout=3m | tee ../upstream-androidhost-sessions-tests.jsonl
 
       - name: Host integration smoke with a synthetic upstream
@@ -185,8 +190,8 @@ jobs:
         run: |
           set -euo pipefail
           bun --version
-          go test -json -race -tags nogui,androidhost ./internal/plugin ./internal/gui -run '^TestAndroidHost(Bridge|HostJS|PluginGateway|Imported|ImportFailure|OtherLocal)|^Test(PathPluginWritingItsFolderRunsOnce|PathPluginChangingItsCodeBacksOff|StaleWaitTakesTheChange|StoppedHostTakesNoCall|CallGoesToTheHostThatTookOver|IdleStopAndAdmitDoNotInterleave)$' -count=1 -timeout=3m | tee ../plugin-host-race.txt
-          go test -json -race -tags nogui,androidhost ./internal/middleware -run '^Test(LateInterruptSparesTheNextCall|LimitStopsAHookStillRunning|SlowHookStillApplied|OutOfTimeSitsOutTheRequest|StuckOnEventCutOnce)$' -count=1 -timeout=3m | tee ../middleware-race-tests.jsonl
+          go test -json -race -tags nogui,androidhost ./internal/plugin ./internal/gui -run '^TestAndroidHost(Bridge|HostJS|PluginGateway|Imported|ImportFailure|OtherLocal)|^Test(PathPluginWritingItsFolderRunsOnce|PathPluginChangingItsCodeBacksOff|StaleWaitTakesTheChange|StoppedHostTakesNoCall|CallGoesToTheHostThatTookOver|IdleStopAndAdmitDoNotInterleave|KeepSignedInRenewsIdleSignIns)$' -count=1 -timeout=3m | tee ../plugin-host-race.txt
+          go test -json -race -tags nogui,androidhost ./internal/middleware -run '^Test(LateInterruptSparesTheNextCall|LimitStopsAHookStillRunning|SlowHookStillApplied|OutOfTimeSitsOutTheRequest|StuckOnEventCutOnce|PromptAndAccountHooksHaveRoom|OutOfTimeLoadSitsOutTheRequest)$' -count=1 -timeout=3m | tee ../middleware-race-tests.jsonl
 
       - name: Upload core regression evidence
         if: always()
@@ -199,7 +204,12 @@ jobs:
             build-tmp/androidhost-go-tests.jsonl
             build-tmp/upstream-shared-gateway-tests.jsonl
             build-tmp/upstream-shared-gui-api-tests.jsonl
+            build-tmp/upstream-shared-sessions-tests.jsonl
+            build-tmp/upstream-shared-tuidrive-tests.jsonl
+            build-tmp/upstream-shared-agent-tests.jsonl
+            build-tmp/upstream-shared-library-tests.jsonl
             build-tmp/upstream-androidhost-services-tests.jsonl
+            build-tmp/upstream-androidhost-provider-quota-tests.jsonl
             build-tmp/upstream-androidhost-sessions-tests.jsonl
             build-tmp/official-plugin-smoke.txt
             build-tmp/plugin-host-race.txt
