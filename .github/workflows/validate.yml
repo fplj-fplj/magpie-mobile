@@ -135,12 +135,13 @@ jobs:
           gateway_tests+='LastOneSlowIsAskedAgainOnANewConnection|LastOneSlowDoesNotRest|LastOneSlowIsAskedAgainOnce|LastOneSlowWithoutFirstTokenWaits|GroupsLastMemberSlowIsAskedAgain|GroupSlowLastWithNobodyBriefIsAskedAgain|'
           gateway_tests+='GroupSlowMemberAsksTheMemberLeftOut|GroupFirstTokenFailsOver|NestedGroupFirstToken|ProviderFirstTokenFailsOver|ProviderFirstTokenOverTheGroups|'
           gateway_tests+='SpeechPickServesEveryRoute|SpeechPickServesPages|SpeechPickOff|SpeechPickMissing|SpeechPickGroup|'
-          gateway_tests+='PromptUsageOnMessageStart|MessageStartTellsEstimateWhenUncounted|MessageStartKeepsUpstreamCount|MessageStartChatFirstChunkCountStands|StartFillSplitAnywhere|MessageStartTellsEstimateAsSent|HubSkillsOnlyWithAKeyFromThere|UnshownCardStartsNoStream|ShownToIsWhatEncodersDraw|DshCompactFitsAnotherModel|DshCompactFitsNeedsTheWindow|DshCompactFitsOnlyWhenOut|StrictGoneRefused|StrictRepinnedMemberIsGone|StrictRepinnedRoutedAnew|PinOf|SticksWrittenAConversationAtATime)$'
+          gateway_tests+='PromptUsageOnMessageStart|MessageStartTellsEstimateWhenUncounted|MessageStartKeepsUpstreamCount|MessageStartChatFirstChunkCountStands|StartFillSplitAnywhere|MessageStartTellsEstimateAsSent|HubSkillsOnlyWithAKeyFromThere|UnshownCardStartsNoStream|ShownToIsWhatEncodersDraw|DshCompactFitsAnotherModel|DshCompactFitsNeedsTheWindow|DshCompactFitsOnlyWhenOut|StrictGoneRefused|StrictRepinnedMemberIsGone|StrictRepinnedRoutedAnew|NearCapTakesOneTurnAtATime|NearCapReadsAgainAfterATurnCameBack|NearCapWaitsForTurnsAlreadyOut|NearCapWaitsThenHolds|NearCapReadsAgainAfterASilentReply|FarFromCapTurnsGoTogether|ReadToldWaitsForACheck|PinOf|SticksWrittenAConversationAtATime)$'
           go test -json -tags nogui ./internal/gateway -run "$gateway_tests" -count=1 -timeout=5m | tee ../upstream-shared-gateway-tests.jsonl
           go test -json -tags nogui ./internal/gui -run '^Test(SavedProxyGroup|ServersImportSome|SavingsPriceMembersOnceAMinute|CallerKeyModelsRoutes|CallerKeyAccountsRoutes|CallerKeyModelsOfferDeciders|CallerKeyModelsOfferImageAndVideoModels|CallerKeyModelsOfferAnEmptyProviderWhole|CallerKeyModelsOfferDecisionGroups|CallerKeyModelsForANameAreTheKeys)$' -count=1 -timeout=3m | tee ../upstream-shared-gui-api-tests.jsonl
           go test -json -tags nogui ./internal/sessions -run '^Test(CallsSharedMessageAcrossFiles|KeptCallsSharedMessage|CallsSharedMessageReporterCase)$' -count=1 -timeout=3m | tee ../upstream-shared-sessions-tests.jsonl
           go test -json -tags nogui ./internal/tuidrive -run '^TestRepliesAcrossTerminalReads$' -count=1 -timeout=3m | tee ../upstream-shared-tuidrive-tests.jsonl
-          go test -json -tags nogui ./internal/agent -run '^TestGrokURLReadOnce$' -count=1 -timeout=3m | tee ../upstream-shared-agent-tests.jsonl
+          go test -json -tags nogui ./internal/agent -run '^Test(GrokURLReadOnce|CodexAppRouteOutAsTheAgentSays|CodexAppDeskAsTheAgentSays)$' -count=1 -timeout=3m | tee ../upstream-shared-agent-tests.jsonl
+          go test -json -tags nogui ./internal/egress -run '^TestKeepAsksNothingWithoutChoices$' -count=1 -timeout=3m | tee ../upstream-shared-egress-tests.jsonl
           go test -json -tags nogui ./internal/library -run '^TestBiliServeDetectsOncePerLook$' -count=1 -timeout=3m | tee ../upstream-shared-library-tests.jsonl
 
       - name: Run Android-host upstream provider, proxy, speech and cache regressions
@@ -155,7 +156,7 @@ jobs:
           service_tests+='GroupFirstDeadSecondCarries|GroupLowestLatency|GroupUpstreamErrorStays|GroupMemberBackAfterItsWait|GroupMemberWaitDoubles|GroupBodyReadOnceTriedOnce|GroupAsTheGlobalProxy|GroupSavedForOlderVersions|GroupTunnelRefusedMovesOn|GroupNoSecondSendAfterTheConnection|'
           service_tests+='LlamaCppSavedProviderGetsDecisionAPI|LlamaCppDecisionModels|ListedLlamaCppDecideBoundaries|LlamaCppAddressMovesDecisionURL|MistralModelAPIAsksTheKind|SpeechModelsListed|MovedBuiltinsSayTheirPlugin|MoveCursor|KeepMovedCurrent|KeeperLogsOnlyWhatTheHostDidnt|GroupNoRerouteIsStrictsOnly|BalanceHistoryMoveKeptThenWritten|BalanceHistoryMoveCopiesNothingElse)$'
           go test -json -tags nogui,androidhost ./internal/netproxy ./internal/provider ./internal/gui -run "$service_tests" -count=1 -timeout=3m | tee ../upstream-androidhost-services-tests.jsonl
-          go test -json -tags nogui,androidhost ./internal/provider -run '^Test(TimedReadsShareOneClock|QuotaEvery|KeepQuotasReadReads|KeptOnlyAsksNoVendor)$' -count=1 -timeout=3m | tee ../upstream-androidhost-provider-quota-tests.jsonl
+          go test -json -tags nogui,androidhost ./internal/provider -run '^Test(TimedReadsShareOneClock|QuotaEvery|KeepQuotasReadReads|KeptOnlyAsksNoVendor|EnvironSumAllocatesNothing)$' -count=1 -timeout=3m | tee ../upstream-androidhost-provider-quota-tests.jsonl
           go test -json -tags nogui,androidhost ./internal/sessions -run '^TestGobShardWrittenAgainInBinary$' -count=1 -timeout=3m | tee ../upstream-androidhost-sessions-tests.jsonl
 
       - name: Host integration smoke with a synthetic upstream
@@ -207,6 +208,7 @@ jobs:
             build-tmp/upstream-shared-sessions-tests.jsonl
             build-tmp/upstream-shared-tuidrive-tests.jsonl
             build-tmp/upstream-shared-agent-tests.jsonl
+            build-tmp/upstream-shared-egress-tests.jsonl
             build-tmp/upstream-shared-library-tests.jsonl
             build-tmp/upstream-androidhost-services-tests.jsonl
             build-tmp/upstream-androidhost-provider-quota-tests.jsonl

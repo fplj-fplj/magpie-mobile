@@ -1,6 +1,6 @@
 # 0.1.80 发布验收记录
 
-当前验证候选为 `0.1.80-upstream-v0.1.6057` / versionCode `81`，上游 revision `2b3a84539cef4763bafa8e3097b75af019623e23`，Android 宿主核心 `0.1.6057-androidhost.4`。全部构建、测试和签名验收均在 GitHub Actions 执行；此候选尚未发布。
+当前验证候选为 `0.1.80-upstream-v0.1.6060` / versionCode `81`，上游 revision `cd3efe774b1f71e15aad6b98a17badcdf1777256`，Android 宿主核心 `0.1.6060-androidhost.4`。全部构建、测试和签名验收均在 GitHub Actions 执行；此候选尚未发布。
 
 ## 2026-12-08 Actions 修复与稳定版跟进
 
@@ -41,6 +41,18 @@ Actions 显式加入 gateway 卡片时序、caller-key 模型与账户路由、�
 上游 `v0.1.6057`（`2b3a84539cef4763bafa8e3097b75af019623e23`）新增严格分组在账户消失时拒绝会话、保存 affinity 流、Grok URL memo、Bili 通道检测与余额历史保留修复。从 `v0.1.6054` 三方适配仍无冲突，继续保持 13 个源码补丁和 29 个 overlay，核心版本为 `0.1.6057-androidhost.4`。
 
 Actions 追加 strict routing、DSH 压缩切换、Grok/Bili、余额历史、插件续期保活、中间件容量及日志行为回归，并将跨 package 的 sessions、tuidrive 与 quota 用例分别按所属 package 执行。
+
+本候选尚未完成 Actions Validation、签名构建和产物核验；不发布 Release。
+
+## 2026-12-09 跟进 v0.1.6059
+
+上游 `v0.1.6059`（`66b85196160e7a2168bbc1f2afff6aa06955fda4`）将 Codex 应用的三秒后台检查改为仅在结果可能变化时构建 agent，并在 Windows 上就地计算环境哈希；同时修复网关近容量检查对读取 turns 的计数。从 6057 三方适配无冲突，继续保持 13 个源码补丁和 29 个 overlay，核心版本为 `0.1.6059-androidhost.4`。
+
+本候选尚未完成 Actions Validation、签名构建和产物核验；不发布 Release。
+
+## 2026-12-09 跟进 v0.1.6060
+
+上游 `v0.1.6060`（`cd3efe774b1f71e15aad6b98a17badcdf1777256`）在没有 Claude 账户时跳过系统代理指纹检查，避免后台轮询启动 macOS `scutil`；从 6059 三方适配无冲突，继续保持 13 个源码补丁和 29 个 overlay，核心版本为 `0.1.6060-androidhost.4`。Actions 将 `TestKeepAsksNothingWithoutChoices` 纳入共享 egress 回归，验证无账户时不读取网络指纹。
 
 本候选尚未完成 Actions Validation、签名构建和产物核验；不发布 Release。
 
