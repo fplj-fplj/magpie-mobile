@@ -1,6 +1,6 @@
 # 0.1.80 发布验收记录
 
-当前验证候选为 `0.1.80-upstream-v0.1.6060` / versionCode `81`，上游 revision `cd3efe774b1f71e15aad6b98a17badcdf1777256`，Android 宿主核心 `0.1.6060-androidhost.4`。全部构建、测试和签名验收均在 GitHub Actions 执行；此候选尚未发布。
+当前验证候选为 `0.1.80-upstream-v0.1.6061` / versionCode `81`，上游 revision `c2c450eee05f5cf11994a22e2f71eccd9998ff78`，Android 宿主核心 `0.1.6061-androidhost.4`。全部构建、测试和签名验收均在 GitHub Actions 执行；此候选尚未发布。
 
 ## 2026-12-08 Actions 修复与稳定版跟进
 
@@ -53,6 +53,12 @@ Actions 追加 strict routing、DSH 压缩切换、Grok/Bili、余额历史、�
 ## 2026-12-09 跟进 v0.1.6060
 
 上游 `v0.1.6060`（`cd3efe774b1f71e15aad6b98a17badcdf1777256`）在没有 Claude 账户时跳过系统代理指纹检查，避免后台轮询启动 macOS `scutil`；从 6059 三方适配无冲突，继续保持 13 个源码补丁和 29 个 overlay，核心版本为 `0.1.6060-androidhost.4`。Actions 将 `TestKeepAsksNothingWithoutChoices` 纳入共享 egress 回归，验证无账户时不读取网络指纹。
+
+本候选尚未完成 Actions Validation、签名构建和产物核验；不发布 Release。
+
+## 2026-12-09 跟进 v0.1.6061
+
+上游 `v0.1.6061`（`c2c450eee05f5cf11994a22e2f71eccd9998ff78`）让保留请求共享重复数据块，降低长会话内存使用，并补充 Windows bridge 会话保留说明。从 6060 三方适配无冲突，继续保持 13 个源码补丁和 29 个 overlay，核心版本为 `0.1.6061-androidhost.4`。Actions 将 `internal/maskrec` 的重复块共享回归纳入验证。
 
 本候选尚未完成 Actions Validation、签名构建和产物核验；不发布 Release。
 

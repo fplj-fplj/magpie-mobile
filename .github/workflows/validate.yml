@@ -142,6 +142,7 @@ jobs:
           go test -json -tags nogui ./internal/tuidrive -run '^TestRepliesAcrossTerminalReads$' -count=1 -timeout=3m | tee ../upstream-shared-tuidrive-tests.jsonl
           go test -json -tags nogui ./internal/agent -run '^Test(GrokURLReadOnce|CodexAppRouteOutAsTheAgentSays|CodexAppDeskAsTheAgentSays)$' -count=1 -timeout=3m | tee ../upstream-shared-agent-tests.jsonl
           go test -json -tags nogui ./internal/egress -run '^TestKeepAsksNothingWithoutChoices$' -count=1 -timeout=3m | tee ../upstream-shared-egress-tests.jsonl
+          go test -json -tags nogui ./internal/maskrec -run '^Test(SentSharesWhatRequestsRepeat|SentSharesOnlyTheSameStart|SentBlocksGoWithTheirRequests)$' -count=1 -timeout=3m | tee ../upstream-shared-maskrec-tests.jsonl
           go test -json -tags nogui ./internal/library -run '^TestBiliServeDetectsOncePerLook$' -count=1 -timeout=3m | tee ../upstream-shared-library-tests.jsonl
 
       - name: Run Android-host upstream provider, proxy, speech and cache regressions
@@ -209,6 +210,7 @@ jobs:
             build-tmp/upstream-shared-tuidrive-tests.jsonl
             build-tmp/upstream-shared-agent-tests.jsonl
             build-tmp/upstream-shared-egress-tests.jsonl
+            build-tmp/upstream-shared-maskrec-tests.jsonl
             build-tmp/upstream-shared-library-tests.jsonl
             build-tmp/upstream-androidhost-services-tests.jsonl
             build-tmp/upstream-androidhost-provider-quota-tests.jsonl
