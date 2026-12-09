@@ -60,7 +60,11 @@ Actions 追加 strict routing、DSH 压缩切换、Grok/Bili、余额历史、�
 
 上游 `v0.1.6061`（`c2c450eee05f5cf11994a22e2f71eccd9998ff78`）让保留请求共享重复数据块，降低长会话内存使用，并补充 Windows bridge 会话保留说明。从 6060 三方适配无冲突，继续保持 13 个源码补丁和 29 个 overlay，核心版本为 `0.1.6061-androidhost.4`。Actions 将 `internal/maskrec` 的重复块共享回归纳入验证。
 
-本候选尚未完成 Actions Validation、签名构建和产物核验；不发布 Release。
+首轮 Validation 因 runner 在 Maven 依赖下载期间出现瞬时 `HttpURLConnection` I/O 错误而失败，未发现源码断言回归；同一提交的第二次尝试 [Validation `48413990813`（attempt 2）](https://github.com/fplj-fplj/magpie-mobile/actions/runs/48413990813/attempts/2) 的 `regression`、`runtime-emulator` 和 ARM64 能力检查均成功。JVM core＋app 共 1,155 项，失败、错误、跳过均为 0；Android 完整套件 35 项及三轮独立 ProviderPanel 回放各 10 项同样全部通过。`internal/maskrec` 的三个新增回归实际执行并通过，插件宿主 race、官方插件 smoke、Android Go/Bun 运行时探针及核心载荷检查均有成功报告。
+
+同一提交的[签名构建 `48413990477`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/48413990477) 的 `build` 成功，`publish` 按 `publish_release=false` 跳过，未发布 Release。签名 APK 为 117,205,880 bytes，SHA-256 `19369103265ff59fa3ca7e601a89d1e2f4095e08de0c7b58795b85b1d2225daf`；独立 APK 与 signed bundle 中的 APK 字节一致。固定签名证书 SHA-256 为 `dee1d3f485ee17a6184178eaab318d6333fb8b67e7276146a30a03e1f9ee09d6`，CI 重建的 ARM64 核心 SHA-256 为 `b386449f6c4fb543b30be375eeaa48ab9e763e495ef95b5c20f7476d17551a24`，APK 内核心匹配且 ARM64/Bun runtime probe 无问题。APK artifact digest 为 `sha256:c4b20951b0e923567d6cdc92677d269fa98fa44b9cd84c2a584a291deb43b406`，signed bundle digest 为 `sha256:6406efb85e8430fc6102ead7f623da32f4edc7435553a46dfd9ec908236221b0`，Room schema digest 为 `sha256:e90a7776da6575f8860a0625498dba08e9ca1f000e8c6ef94644e16db9e7b39c`。
+
+维护分支的[同步无更新检查 `48413992436`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/48413992436) 成功，锁定 `v0.1.6061` 时正确跳过生成、PR 和构建派发。当前候选不发布 Release。
 
 ## v0.1.5782 早期候选记录
 
@@ -82,8 +86,8 @@ Actions workflow 更新到支持 Node 24 的维护版本，并保留现有 Java 
 
 ## 精确提交验证
 
-待最终版本提交的 GitHub Actions Validation 通过后填写。本地不运行编译、构建或测试。
+已核验源码提交 `e7e381306f1829d80b648815c8288727c1bdb2bd` 的上述 Validation attempt 2；报告中的 JVM、Go、race、插件和 Android XML/JSONL 结果均为实际执行结果。本地不运行编译、构建或测试。
 
 ## 签名构建与 Release
 
-待精确提交的签名 APK、签名证书、ARM64 核心和 Bun 载荷摘要核验通过后填写；此候选尚未发布。
+已核验同一源码提交的签名 APK、签名证书、ARM64 核心和 Bun 载荷摘要；`publish_release=false`，此候选尚未发布 Release。
