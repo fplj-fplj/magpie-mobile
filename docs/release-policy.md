@@ -1,14 +1,27 @@
 # Release 发布规则
 
-`main` 上的每次应用或核心改动都会运行 `Build signed APK (manual release)`。构建 job 完成固定源码、ARM64 核心、APK 编译、固定签名、载荷哈希和运行时探测后，会把签名 APK 与证据保留在对应 Actions run。
+`Build signed APK` 的构建 job 完成固定源码、ARM64 核心、APK 编译、固定签名、载荷哈希和运行时探测后，会把签名 APK 与证据保留在对应 Actions run。所有适配、测试、构建、签名和发布均在 GitHub Actions 执行。
 
-普通 push 不创建 GitHub Release。准备发布一个确认可用的版本时，手动运行该工作流并勾选 `publish_release`：
+## 自动上游发布
 
-1. 目标提交的最新可信 `Validation` attempt 必须完成并成功，其中 `regression` 与 `runtime-emulator` 均实际执行成功；不同提交、旧成功、缺失或跳过的必需 job 均不满足条件；
-2. 用目标提交运行签名构建，确认全部签名与载荷检查通过，核对候选产物及完整运行报告；
-3. 勾选 `publish_release` 手动触发正式构建与发布；人工授权和同提交运行验收须同时满足；
-4. publish job 只使用本轮构建并校验过的产物，先创建 `v<versionName>-<sha8>` 草稿，上传并核对全部四项附件的名称、大小与 SHA-256。附件完成后再次检查同一提交的最新 Validation run／attempt，只有它仍与 build-info 记录的已通过 attempt 一致，才会立即公开。草稿可显式重试补传；既有公开 Release 不覆盖附件或移动 tag。
-5. `latest_mode=auto` 只在新版本号严格高于当前 Latest 时提升 Latest；恢复旧版本或同版本不同提交时保留当前 Latest。`latest_mode=latest` 与 `keep-current` 可显式覆盖；`keep-current` 在不存在 Latest 时失败。公开前和公开后均读取 `/releases/latest` 核对实际状态；已有公开版本还必须不是 prerelease，状态不符时失败而不是报告虚假成功。
+默认分支上的 `Sync stable Magpie upstream` 每六小时检查一次已正式发布的稳定版本（UTC 的 00:17、06:17、12:17、18:17；GitHub 的定时调度可能延迟）。`MAGPIE_UPSTREAM_SYNC_ENABLED=true` 启用定时任务；手动运行同一工作流也执行完整链路。
+
+1. 从维护分支 `rikkahub-provider-layout` 读取锁文件，固定目标 tag 的完整 revision，三方合并 Android host 适配并验证源码和 overlay 的 SHA-256。无法识别的合并冲突保留报告并停止。
+2. 自动递增应用 `versionCode` 和移动端版本 patch，更新上游版本后缀与本次 Release 说明。候选分支同时包含目标 tag 和维护分支基线 SHA；重复运行只复用内容及父提交相同的候选，避免覆盖已有修改。
+3. 显式派发候选完整提交的 `Validation`，等待最新可信 attempt 的 `regression` 与 `runtime-emulator` 均实际执行成功。失败、跳过、旧提交或旧 attempt 均不满足门禁。
+4. 确认维护分支仍在生成时的基线，以普通 fast-forward 推进到已验证候选。基线变化或非 fast-forward 均停止，不强制覆盖。若 push 触发了新一轮 Validation，再等待同提交最新 attempt 成功。
+5. 自动派发该提交的签名构建并设置 `publish_release=true` 和 `upstream_auto_release=true`。固定签名证书、APK 内核心与本轮核心哈希、ARM64 载荷及运行时探测全部通过后，发布 job 才能开始。
+6. 自动发布额外核对维护分支和候选分支仍指向该提交、版本与锁文件及 build-info 一致、版本号及 `versionCode` 均高于当前 Latest。上传附件后再次核对分支与 Validation，再公开并提升 Latest。
+
+整个同步任务串行执行，避免多个定时任务相互覆盖。候选已推进维护分支但构建或发布中断时，下次无更新检查会识别自动适配提交并继续验证与发布；已公开版本只核对其固定 tag 和完整附件证据，不重新构建或覆盖。维护分支随后出现其它提交时，需要重新生成适配候选。
+
+## 通用发布门禁
+
+普通 push 保留构建产物。手动发布仍可运行 `Build signed APK` 并勾选 `publish_release`；手动模式保留旧版恢复和 `latest_mode` 选择。
+
+publish job 只使用本轮构建并校验过的产物，先创建 `v<versionName>-<sha8>` 草稿，上传并核对全部四项附件的名称、大小与 SHA-256。附件完成后再次检查同一提交的最新 Validation run／attempt，只有它仍与 build-info 记录的已通过 attempt 一致，才会立即公开。草稿允许重试补传；既有公开 Release 不覆盖附件或移动 tag。
+
+手动模式的 `latest_mode=auto` 只在新版本号严格高于当前 Latest 时提升 Latest；恢复旧版本或同版本不同提交时保留当前 Latest。`latest_mode=latest` 与 `keep-current` 可显式覆盖；`keep-current` 在不存在 Latest 时失败。自动模式必须提升 Latest，不能使用 `keep-current`。公开前和公开后均读取 `/releases/latest` 核对实际状态；已有公开版本还必须不是 prerelease，状态不符时失败而不是报告虚假成功。
 
 `Validation` 继续独立运行 JVM、Go、插件和 Android 模拟器回归。验证失败会保留报告，也不会删除已经通过签名与载荷检查的 Actions 产物；发布门禁会拒绝把未验收候选放到 Release。Release 说明与 build-info 记录实际通过的 Validation attempt 链接。
 

@@ -40,6 +40,10 @@
 - 三方合并 13 个上游整文件补丁与 28 个 Android overlay，在保留宿主管控、浏览器编辑会话 proof 与加密备份桥接的基础上，同步上游至 2026-11-25 发布的稳定版本。界面与官方三类插件的 Android 宿主机制保持不变。详见 [0.1.68 适配记录](docs/bugfixes-0.1.68.md)。
 - 最终提交 `72ee90650c16b72388d37123e6b81bc1168ee9b0` 的 GitHub Actions [Validation `45661210610`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/45661210610) 与正式签名发布构建 [`45663541021`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/45663541021) 均成功。JVM 1,155 项、Android API 35 模拟器 32 项、Go mobile 53 项、AndroidHost 61 项及官方／社区插件与 race 验收全部通过。Release 已成为 Latest；签名 APK 为 114,210,220 bytes，SHA-256 `b0b1cf7f68ce50e4dd9b8cbb00864b9e4bd374b1faaa9dad83da3508df1f082f`，并与公开四项附件、固定证书与载荷逐项核对。详见 [完整验收记录](docs/bugfixes-0.1.68.md)。
 
+## 上游自动更新
+
+GitHub Actions 每六小时检测上游稳定 Release，自动三方适配、递增 Android 版本并运行候选提交的完整 Validation。验证成功后推进维护分支，完成签名构建、APK／核心载荷和附件 SHA-256 核对，再自动发布为 Latest。合并冲突、测试失败、签名异常或分支变化会停止该次发布；报告与产物保留在 Actions。详见 [发布规则](docs/release-policy.md)。
+
 ## 上一正式版本：0.1.66-update-center
 
 0.1.66 是 0.1.68 之前的正式版本，目前已按 Release 保留规则清理其 Release 页面，Git tag `v0.1.66-update-center-7890bf89` 仍保留。该版上游固定于 v0.1.4759；应用内更新器、上游适配、JVM、Android 模拟器、Go／插件／race 验收均通过。此前公开的签名 APK 为 114,082,824 bytes，SHA-256 `01292c5b8814bc48c9ea5738b4f14e037a6488d7fea24ceb394dab8ead307e42`。详见 [0.1.66 验收记录](docs/bugfixes-0.1.66.md)。

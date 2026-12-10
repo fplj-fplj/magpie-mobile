@@ -68,6 +68,8 @@ jobs:
           python3 scripts/test_upstream_sync.py
           python3 scripts/test_release_validation.py
           python3 scripts/test_release_publication.py
+          python3 scripts/test_prepare_upstream_release.py
+          python3 scripts/test_complete_upstream_release.py
           python3 scripts/test_cleanup_releases.py
           python3 scripts/test-device-stability.py
           python3 scripts/test_gradle_with_retries.py

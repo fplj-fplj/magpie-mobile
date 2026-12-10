@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Allow manual publication only after the exact commit's latest Validation attempt.
+"""Allow publication only after the exact commit's latest Validation attempt.
 
 Build/artifact retention stays independent. Run this only in the publish job.
 GitHub's run list reports the current attempt; use the attempt-specific jobs API

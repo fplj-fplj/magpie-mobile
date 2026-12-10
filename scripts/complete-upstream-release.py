@@ -1,0 +1,360 @@
+#!/usr/bin/env python3
+"""Validate one upstream candidate, fast-forward its base, and publish it in Actions."""
+import argparse
+import datetime
+import importlib.util
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import time
+from urllib.parse import quote, urlencode
+
+
+def load_publisher():
+    path = Path(__file__).with_name("publish-verified-release.py")
+    spec = importlib.util.spec_from_file_location("upstream_release_publisher", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+publisher = load_publisher()
+gate = publisher.validation_gate
+POLL_SECONDS = 20
+
+
+class CompletionError(Exception):
+    """A credential-free reason to stop automatic publication."""
+
+
+class Deadline:
+    def __init__(self, seconds, clock=time.monotonic, sleep=time.sleep):
+        self.clock, self.sleep = clock, sleep
+        self.end = clock() + seconds
+
+    def remaining(self):
+        remaining = self.end - self.clock()
+        if remaining <= 0:
+            raise CompletionError("Automatic release exceeded its timeout")
+        return remaining
+
+    def pause(self):
+        self.sleep(min(POLL_SECONDS, self.remaining()))
+
+
+class TimedOpener:
+    def __init__(self, opener, deadline):
+        self.opener, self.deadline = opener, deadline
+
+    def open(self, request, timeout):
+        return self.opener.open(request, timeout=min(timeout, self.deadline.remaining()))
+
+
+class GitHubApi(publisher.GitHubApi):
+    def __init__(self, token, deadline):
+        super().__init__(token)
+        self.opener = TimedOpener(self.opener, deadline)
+
+    def get(self, path, params=None):
+        if params:
+            path += "?" + urlencode(params)
+        return self.request("GET", path)
+
+
+def branch_name(value):
+    if (not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]*", value)
+            or value.startswith("refs/") or ".." in value or "//" in value
+            or any(part.startswith(".") or part.endswith((".", ".lock"))
+                   for part in value.split("/"))
+            or value.endswith("/")):
+        raise CompletionError("Expected an unqualified branch name")
+    return value
+
+
+def ref_sha(api, repository, branch):
+    record = api.get(f"/repos/{repository}/git/ref/heads/" + quote(branch, safe=""))
+    target = record.get("object", {})
+    if (record.get("ref") != "refs/heads/" + branch or target.get("type") != "commit"
+            or not re.fullmatch(r"[0-9a-f]{40}", target.get("sha", ""))):
+        raise CompletionError("GitHub returned an invalid branch reference")
+    return target["sha"]
+
+
+def check_refs(api, repository, base_branch, base_sha, candidate_ref, candidate_sha):
+    if ref_sha(api, repository, candidate_ref) != candidate_sha:
+        raise CompletionError("Candidate branch no longer identifies the expected commit")
+    current = ref_sha(api, repository, base_branch)
+    if current not in (base_sha, candidate_sha):
+        raise CompletionError("Maintenance branch changed; refusing to overwrite it")
+    return current
+
+
+def read_version(path):
+    matches = re.findall(r'^\s*versionName\s*=\s*"([A-Za-z0-9][A-Za-z0-9._-]*)"\s*$',
+                         path.read_text(encoding="utf-8"), re.MULTILINE)
+    if len(matches) != 1:
+        raise CompletionError("Expected exactly one application versionName")
+    return matches[0]
+
+
+def published_release(api, repository, candidate_sha, version):
+    base = "/repos/" + repository
+    tag = f"v{version}-{candidate_sha[:8]}"
+    release = api.request("GET", base + "/releases/tags/" + quote(tag, safe=""), missing=True)
+    if release is None or release.get("draft") is True:
+        return False
+    if (release.get("tag_name") != tag or release.get("draft") is not False
+            or release.get("prerelease") is not False):
+        raise CompletionError("Existing public release has an invalid identity or state")
+    if not publisher.tag_matches(api, base, tag, candidate_sha):
+        raise CompletionError("Existing public release does not have the expected commit tag")
+    assets = publisher.release_assets(api, base, publisher.object_id(release))
+    apk = f"magpie-mobile-{version}.apk"
+    expected = {apk, apk + ".sha256", "build-info.txt", "mobile-core-build-info.txt"}
+    if len(assets) != 4 or {asset.get("name") for asset in assets} != expected:
+        raise CompletionError("Existing public release does not contain its four fixed assets")
+    for asset in assets:
+        digest = asset.get("digest")
+        if (asset.get("state") != "uploaded" or type(asset.get("size")) is not int
+                or asset["size"] <= 0
+                or not isinstance(digest, str) or not re.fullmatch(r"sha256:[0-9a-f]{64}", digest)):
+            raise CompletionError("Existing public release assets lack complete SHA-256 evidence")
+    return release
+
+
+def completion_result(repository, sha, version, outcome, release, validation=None, build=None):
+    root = f"https://github.com/{repository}"
+    result = {"outcome": outcome, "release_url": root + f"/releases/tag/v{version}-{sha[:8]}",
+              "validation_url": validation["url"] if validation else None,
+              "build_url": (root + f"/actions/runs/{build['id']}/attempts/{build['run_attempt']}"
+                            if build else None)}
+    body = release.get("body", "")
+    run_url = re.escape(root) + r"/actions/runs/[1-9][0-9]*(?:/attempts/[1-9][0-9]*)?"
+    if isinstance(body, str):
+        for field, label in (("validation_url", r"同提交验证结果[^\]]*"), ("build_url", "构建流程")):
+            matches = re.findall(r"\[" + label + r"\]\((" + run_url + r")\)", body)
+            if matches:
+                result[field] = matches[-1]
+    return result
+
+
+def write_summary(result, path):
+    with path.open("a", encoding="utf-8") as stream:
+        stream.write(f"\n自动上游发布：{result['outcome']}\n\n")
+        stream.write(f"- [Release 与四项签名构建附件]({result['release_url']})\n")
+        for label, field in (("Validation", "validation_url"), ("Signed build", "build_url")):
+            if result[field]:
+                stream.write(f"- [{label}]({result[field]})\n")
+            else:
+                stream.write(f"- {label}：请见 Release 的 build-info.txt 中已有运行记录\n")
+
+
+def workflow(api, repository, filename):
+    record = api.get(f"/repos/{repository}/actions/workflows/{filename}")
+    identity = gate.positive_integer(record.get("id"), "workflow id")
+    if record.get("path") != ".github/workflows/" + filename:
+        raise CompletionError("GitHub returned a different workflow")
+    return identity
+
+
+def workflow_runs(api, repository, filename, branch):
+    return gate.all_pages(api, f"/repos/{repository}/actions/workflows/{filename}/runs",
+                          "workflow_runs", {"branch": branch})
+
+
+def check_run(run, repository, filename, identity, branch, sha):
+    if (run.get("head_sha") != sha or run.get("head_branch") != branch
+            or run.get("event") != "workflow_dispatch"
+            or run.get("workflow_id") != identity
+            or run.get("path") != ".github/workflows/" + filename
+            or not gate.same_repository(run.get("repository"), repository)
+            or not gate.same_repository(run.get("head_repository"), repository)):
+        raise CompletionError("Dispatched workflow does not match the exact candidate identity")
+    origin, head = run["repository"], run["head_repository"]
+    if (gate.positive_integer(origin.get("id"), "repository id")
+            != gate.positive_integer(head.get("id"), "head repository id")):
+        raise CompletionError("Dispatched workflow used a foreign head repository")
+    gate.positive_integer(run.get("id"), "run id")
+    gate.positive_integer(run.get("run_attempt"), "run attempt")
+
+
+def run_order(run):
+    try:
+        timestamp = run.get("run_started_at") or run["created_at"]
+        started = datetime.datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+        if started.tzinfo is None:
+            raise ValueError()
+        return started, run["run_attempt"], run["id"]
+    except (KeyError, AttributeError, TypeError, ValueError):
+        raise CompletionError("Workflow run timestamp is missing or invalid") from None
+
+
+def completed_success(run, label):
+    if run.get("status") != "completed":
+        return False
+    if run.get("conclusion") != "success":
+        raise CompletionError(f"{label} failed; automatic publication stopped")
+    return True
+
+
+def check_jobs(api, repository, run, required):
+    run_id, attempt, sha = run["id"], run["run_attempt"], run["head_sha"]
+    path = f"/repos/{repository}/actions/runs/{run_id}/attempts/{attempt}/jobs"
+    jobs = gate.all_pages(api, path, "jobs")
+    for job in jobs:
+        if (gate.positive_integer(job.get("run_id"), "job run id"),
+                gate.positive_integer(job.get("run_attempt"), "job attempt"),
+                job.get("head_sha")) != (run_id, attempt, sha):
+            raise CompletionError("Workflow jobs belong to a different commit or attempt")
+    for name in required:
+        matches = [job for job in jobs if job.get("name") == name]
+        if (len(matches) != 1 or matches[0].get("status") != "completed"
+                or matches[0].get("conclusion") != "success"):
+            raise CompletionError(f"Required workflow job {name} did not execute successfully")
+
+
+def dispatch_and_wait(api, repository, filename, branch, sha, required, deadline, inputs=None):
+    identity = workflow(api, repository, filename)
+    before = max((run["id"] for run in workflow_runs(api, repository, filename, branch)), default=0)
+    api.request("POST", f"/repos/{repository}/actions/workflows/{filename}/dispatches",
+                {"ref": branch, "inputs": inputs or {}})
+    while True:
+        deadline.remaining()
+        candidates = [run for run in workflow_runs(api, repository, filename, branch)
+                      if run["id"] > before and run.get("head_sha") == sha
+                      and run.get("head_branch") == branch and run.get("event") == "workflow_dispatch"
+                      and gate.same_repository(run.get("repository"), repository)
+                      and gate.same_repository(run.get("head_repository"), repository)]
+        if candidates:
+            for candidate in candidates:
+                check_run(candidate, repository, filename, identity, branch, sha)
+            selected = max(candidates, key=run_order)
+            run = api.get(f"/repos/{repository}/actions/runs/{selected['id']}")
+            check_run(run, repository, filename, identity, branch, sha)
+            if run["id"] != selected["id"]:
+                raise CompletionError("GitHub returned a different dispatched run")
+            if completed_success(run, filename):
+                check_jobs(api, repository, run, required)
+                live = api.get(f"/repos/{repository}/actions/runs/{run['id']}")
+                check_run(live, repository, filename, identity, branch, sha)
+                if (live["id"], live["run_attempt"]) != (run["id"], run["run_attempt"]):
+                    raise CompletionError("Dispatched run attempt changed while checking its jobs")
+                if not completed_success(live, filename):
+                    raise CompletionError("Dispatched run no longer has a successful attempt")
+                return run
+        deadline.pause()
+
+
+def wait_validation(api, repository, sha, deadline):
+    identity = workflow(api, repository, "validate.yml")
+    base = "/repos/" + repository
+    while True:
+        deadline.remaining()
+        selected = gate.latest_run(api, base, repository, sha, identity)
+        run = api.get(base + f"/actions/runs/{selected['id']}")
+        gate.check_run_identity(run, repository, sha, identity)
+        if run["id"] != selected["id"]:
+            raise CompletionError("GitHub returned a different Validation run")
+        if completed_success(run, "Latest Validation"):
+            return gate.verify_validation(api, repository, sha)
+        deadline.pause()
+
+
+def push_candidate(repository, sha, branch, timeout):
+    try:
+        result = subprocess.run(
+            ["git", "push", "--porcelain", f"https://github.com/{repository}.git",
+             f"{sha}:refs/heads/{branch}"], capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired):
+        raise CompletionError("Maintenance branch fast-forward did not complete") from None
+    if result.returncode:
+        raise CompletionError("Maintenance branch fast-forward was rejected; no force push was attempted")
+
+
+def promote_candidate(api, repository, base_branch, base_sha, candidate_ref, candidate_sha,
+                      deadline, push):
+    current = check_refs(api, repository, base_branch, base_sha, candidate_ref, candidate_sha)
+    if current != candidate_sha:
+        push(repository, candidate_sha, base_branch, deadline.remaining())
+    if check_refs(api, repository, base_branch, base_sha, candidate_ref, candidate_sha) != candidate_sha:
+        raise CompletionError("Maintenance branch did not advance to the verified candidate")
+
+
+def complete_release(api, repository, base_branch, base_sha, candidate_ref, candidate_sha,
+                     version, deadline, push=push_candidate):
+    deadline.remaining()
+    if (not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository)
+            or any(not re.fullmatch(r"[0-9a-f]{40}", value) for value in (base_sha, candidate_sha))):
+        raise CompletionError("Repository and full commit identities are required")
+    branch_name(base_branch)
+    branch_name(candidate_ref)
+    if base_branch == candidate_ref and base_sha != candidate_sha:
+        raise CompletionError("A recovery on the maintenance branch requires matching commit identities")
+    check_refs(api, repository, base_branch, base_sha, candidate_ref, candidate_sha)
+    release = published_release(api, repository, candidate_sha, version)
+    if release:
+        promote_candidate(api, repository, base_branch, base_sha, candidate_ref, candidate_sha, deadline, push)
+        deadline.remaining()
+        return completion_result(
+            repository, candidate_sha, version,
+            "already published; public assets preserved and maintenance branch verified", release)
+    dispatch_and_wait(api, repository, "validate.yml", candidate_ref, candidate_sha,
+                      gate.REQUIRED_JOBS, deadline)
+    wait_validation(api, repository, candidate_sha, deadline)
+    promote_candidate(api, repository, base_branch, base_sha, candidate_ref, candidate_sha, deadline, push)
+    validation = wait_validation(api, repository, candidate_sha, deadline)
+    if check_refs(api, repository, base_branch, base_sha, candidate_ref, candidate_sha) != candidate_sha:
+        raise CompletionError("Maintenance branch changed before signed publication")
+    build = dispatch_and_wait(api, repository, "build.yml", candidate_ref, candidate_sha,
+                              ("build", "publish"), deadline, {
+                                  "publish_release": "true", "latest_mode": "auto",
+                                  "upstream_auto_release": "true", "upstream_base_branch": base_branch,
+                              })
+    release = published_release(api, repository, candidate_sha, version)
+    if not release:
+        raise CompletionError("Signed workflow succeeded without the expected public release")
+    if check_refs(api, repository, base_branch, base_sha, candidate_ref, candidate_sha) != candidate_sha:
+        raise CompletionError("Release is public but the maintenance branch changed; inspect the recorded run")
+    deadline.remaining()
+    return completion_result(
+        repository, candidate_sha, version,
+        "published after exact-commit Validation, fast-forward and signed-build verification",
+        release, validation, build)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--repository", required=True)
+    parser.add_argument("--base-branch", required=True)
+    parser.add_argument("--base-sha", required=True)
+    parser.add_argument("--candidate-ref", required=True)
+    parser.add_argument("--candidate-sha", required=True)
+    parser.add_argument("--timeout-seconds", type=int, default=5400)
+    args = parser.parse_args()
+    try:
+        if args.timeout_seconds <= 0:
+            raise CompletionError("Timeout must be a positive number of seconds")
+        token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
+        if not token:
+            raise CompletionError("A GitHub token with Actions and repository write access is required")
+        deadline = Deadline(args.timeout_seconds)
+        version = read_version(Path("app/build.gradle.kts"))
+        result = complete_release(
+            GitHubApi(token, deadline), args.repository, args.base_branch, args.base_sha,
+            args.candidate_ref, args.candidate_sha, version, deadline)
+        summary = os.environ.get("GITHUB_STEP_SUMMARY")
+        if summary:
+            write_summary(result, Path(summary))
+        print(f"PASS: {result['outcome']}: {result['release_url']}")
+        return 0
+    except (CompletionError, gate.ValidationError, publisher.PublicationError) as error:
+        print(f"Automatic release stopped: {error}", file=sys.stderr)
+    except (OSError, ValueError, TypeError, AttributeError, KeyError):
+        print("Automatic release stopped: invalid API metadata or unreadable source metadata", file=sys.stderr)
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

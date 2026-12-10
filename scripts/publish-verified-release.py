@@ -9,7 +9,7 @@ from pathlib import Path
 import re
 import sys
 from urllib.error import HTTPError, URLError
-from urllib.parse import quote, urlencode
+from urllib.parse import quote, urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
@@ -64,6 +64,41 @@ class GitHubApi:
         except (URLError, OSError, ValueError):
             raise PublicationError("GitHub API request or JSON decoding failed") from None
 
+    def asset_text(self, path):
+        if not re.fullmatch(r"/repos/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/releases/assets/[1-9][0-9]*", path):
+            raise PublicationError("GitHub release asset API path is invalid")
+        request = Request("https://api.github.com" + path, headers={
+            "Accept": "application/octet-stream", "Authorization": "Bearer " + self.token,
+            "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "magpie-mobile-release-publication",
+        })
+        try:
+            try:
+                response = self.opener.open(request, timeout=120)
+            except HTTPError as error:
+                if error.code not in (301, 302, 303, 307, 308):
+                    raise
+                location = error.headers.get("Location", "") if error.headers else ""
+                error.close()
+                target = urlsplit(location)
+                if (target.scheme != "https" or target.hostname not in {
+                        "release-assets.githubusercontent.com", "objects.githubusercontent.com",
+                        "github-releases.githubusercontent.com"} or target.username is not None or
+                        target.port not in (None, 443) or target.fragment):
+                    raise PublicationError("GitHub release asset redirect is not a trusted HTTPS download")
+                request = Request(location, headers={
+                    "Accept": "application/octet-stream", "User-Agent": "magpie-mobile-release-publication",
+                })
+                response = self.opener.open(request, timeout=120)
+            with response:
+                content = response.read(64 * 1024 + 1)
+            if len(content) > 64 * 1024:
+                raise PublicationError("GitHub release build-info exceeded the size limit")
+            return content.decode("utf-8")
+        except HTTPError as error:
+            raise PublicationError(f"GitHub release asset request failed (HTTP {error.code})", error.code) from None
+        except (URLError, OSError, ValueError):
+            raise PublicationError("GitHub release build-info could not be read") from None
+
 
 class ValidationApi:
     def __init__(self, api):
@@ -101,6 +136,88 @@ def validation_url_identity(url, repository):
 def version_key(value):
     match = re.fullmatch(r"v?([0-9]+)\.([0-9]+)\.([0-9]+)(?:[-+][0-9A-Za-z._-]*)?", value or "")
     return tuple(int(part) for part in match.groups()) if match else None
+
+
+def build_info_fields(text, required):
+    fields = {}
+    for line in text.splitlines():
+        key, separator, value = line.partition(":")
+        if separator and key in required:
+            if key in fields or not value.strip():
+                raise PublicationError("Release build-info has duplicate or empty machine metadata")
+            fields[key] = value.strip()
+    if set(fields) != set(required):
+        raise PublicationError("Release build-info is missing required machine metadata")
+    return fields
+
+
+def automatic_source_metadata(root, sha, version, expected):
+    gradle = (root / "app/build.gradle.kts").read_text(encoding="utf-8")
+    code = re.findall(r"(?m)^[ \t]*versionCode[ \t]*=[ \t]*([0-9]+)[ \t]*(?://[^\r\n]*)?\r?$", gradle)
+    name = re.findall(r'(?m)^[ \t]*versionName[ \t]*=[ \t]*"([^"\r\n]+)"[ \t]*(?://[^\r\n]*)?\r?$', gradle)
+    if (len(code) != 1 or len(name) != 1 or
+            len(re.findall(r"(?m)^[ \t]*versionCode[ \t]*=", gradle)) != 1 or
+            len(re.findall(r"(?m)^[ \t]*versionName[ \t]*=", gradle)) != 1 or
+            not 1 <= int(code[0]) <= 2_100_000_000):
+        raise PublicationError("Automatic publication requires one literal Android versionCode and versionName")
+    path = Path(__file__).with_name("read-upstream-lock.py")
+    spec = importlib.util.spec_from_file_location("release_upstream_lock", path)
+    if spec is None or spec.loader is None:
+        raise PublicationError("Automatic publication could not load the upstream lock reader")
+    reader = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(reader)
+    try:
+        lock = reader.load_lock(root / "upstream.lock.properties")
+    except reader.LockError:
+        raise PublicationError("Automatic publication requires a valid upstream lock") from None
+    if name[0] != version or not version.endswith("-upstream-" + lock["tag"]):
+        raise PublicationError("Automatic release versionName must match Gradle and end with the locked upstream tag")
+    metadata = {
+        "VersionName": name[0], "VersionCode": str(int(code[0])), "CoreVersion": lock["coreVersion"],
+        "UpstreamTag": lock["tag"], "UpstreamRevision": lock["revision"], "Commit": sha,
+        "Source": lock["repository"],
+    }
+    evidence = expected["build-info.txt"]["path"].read_bytes()
+    actual = build_info_fields(evidence.decode("utf-8"), metadata)
+    if actual != metadata:
+        raise PublicationError("Automatic release build-info differs from Gradle, upstream lock or commit")
+    if ("sha256:" + hashlib.sha256(evidence).hexdigest() != expected["build-info.txt"]["digest"] or
+            len(evidence) != expected["build-info.txt"]["size"]):
+        raise PublicationError("Automatic release build-info changed after artifact collection")
+    return int(code[0])
+
+
+def automatic_release_guard(api, repository, sha, version, expected, *,
+                            base_branch, candidate_branch, root=Path(".")):
+    def check(latest, *, already_public=False):
+        base = "/repos/" + repository
+        version_code = automatic_source_metadata(Path(root), sha, version, expected)
+        if not already_public:
+            if latest is None:
+                raise PublicationError("Automatic publication requires an existing Latest release as its version baseline")
+            requested, previous = version_key(version), version_key(latest["tag_name"])
+            if requested is None or previous is None or requested <= previous:
+                raise PublicationError("Automatic release version must be strictly newer than Latest")
+            assets = [asset for asset in release_assets(api, base, object_id(latest))
+                      if asset.get("name") == "build-info.txt"]
+            if len(assets) != 1 or assets[0].get("state") != "uploaded":
+                raise PublicationError("Latest must contain exactly one uploaded build-info.txt version baseline")
+            evidence = api.asset_text(base + f"/releases/assets/{object_id(assets[0])}")
+            previous_code = build_info_fields(evidence, {"VersionCode"})["VersionCode"]
+            if not re.fullmatch(r"[1-9][0-9]*", previous_code) or not 1 <= int(previous_code) <= 2_100_000_000:
+                raise PublicationError("Latest build-info has an invalid VersionCode")
+            if version_code <= int(previous_code):
+                raise PublicationError("Automatic release versionCode must be greater than Latest build-info VersionCode")
+        for label, branch in (("maintenance", base_branch), ("candidate", candidate_branch)):
+            if not isinstance(branch, str) or not branch:
+                raise PublicationError(f"Automatic release {label} branch is missing")
+            reference = api.request("GET", base + "/git/ref/heads/" + quote(branch, safe=""), missing=True)
+            target = reference.get("object") if isinstance(reference, dict) else None
+            if (not isinstance(reference, dict) or reference.get("ref") != "refs/heads/" + branch or
+                    not isinstance(target, dict) or target.get("type") != "commit" or target.get("sha") != sha):
+                raise PublicationError(f"Automatic release {label} branch no longer points to the candidate commit")
+
+    return check
 
 
 def current_latest(api, base):
@@ -227,12 +344,15 @@ def collect_assets(version, root=Path(".")):
 
 
 def publish_release(api, repository, sha, version, notes, expected, *,
-                    expected_validation, validation_check=None, make_latest=None):
+                    expected_validation, validation_check=None, make_latest=None,
+                    automatic_guard=None):
     if (not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository) or
             not re.fullmatch(r"[0-9a-f]{40}", sha) or
             not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", version)):
         raise PublicationError("Release repository, commit or version is invalid")
     expected_validation = positive_validation_identity(expected_validation)
+    if automatic_guard is not None and make_latest is False:
+        raise PublicationError("Automatic publication cannot use --no-make-latest")
     apk = f"magpie-mobile-{version}.apk"
     if set(expected) != {apk, apk + ".sha256", "build-info.txt", "mobile-core-build-info.txt"}:
         raise PublicationError("Exactly the four fixed release artifact names are required")
@@ -244,17 +364,22 @@ def publish_release(api, repository, sha, version, notes, expected, *,
     def final_validation_check():
         if validation_check is None:
             recheck_validation(api, repository, sha, expected_validation)
-            return
-        try:
-            result = validation_check()
-        except validation_gate.ValidationError as error:
-            raise PublicationError(f"Final Validation recheck failed: {error}") from None
-        actual = positive_validation_identity((result.get("run_id"), result.get("attempt")))
-        if actual != expected_validation:
-            raise PublicationError("Validation run/attempt changed after the build evidence was recorded")
+        else:
+            try:
+                result = validation_check()
+            except validation_gate.ValidationError as error:
+                raise PublicationError(f"Final Validation recheck failed: {error}") from None
+            actual = positive_validation_identity((result.get("run_id"), result.get("attempt")))
+            if actual != expected_validation:
+                raise PublicationError("Validation run/attempt changed after the build evidence was recorded")
+        if automatic_guard is not None:
+            automatic_guard(current_latest(api, base), already_public=already_public)
 
     release = api.request("GET", base + "/releases/tags/" + quote(tag, safe=""), missing=True)
     has_tag = tag_matches(api, base, tag, sha)
+    already_public = release is not None and release.get("draft") is False
+    if automatic_guard is not None:
+        automatic_guard(latest_before, already_public=already_public)
     if release is not None:
         if release.get("tag_name") != tag or type(release.get("draft")) is not bool:
             raise PublicationError("GitHub API returned a different or invalid release")
@@ -346,6 +471,9 @@ def main():
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", args.version):
             raise PublicationError("Release version is invalid")
         repository = os.environ.get("GITHUB_REPOSITORY", "")
+        automatic_mode = os.environ.get("UPSTREAM_AUTO_RELEASE", "false")
+        if automatic_mode not in ("true", "false"):
+            raise PublicationError("UPSTREAM_AUTO_RELEASE must be true or false")
         if args.validation_run_id is not None or args.validation_attempt is not None:
             try:
                 expected_validation = (int(args.validation_run_id), int(args.validation_attempt))
@@ -353,10 +481,17 @@ def main():
                 raise PublicationError("Validation run id and attempt must both be positive integers") from None
         else:
             expected_validation = validation_url_identity(args.validation_url, repository)
+        api, sha, expected = GitHubApi(token), os.environ.get("GITHUB_SHA", ""), collect_assets(args.version)
+        automatic_guard = None
+        if automatic_mode == "true":
+            automatic_guard = automatic_release_guard(
+                api, repository, sha, args.version, expected,
+                base_branch=os.environ.get("UPSTREAM_BASE_BRANCH", ""),
+                candidate_branch=os.environ.get("GITHUB_REF_NAME", ""))
         tag, outcome = publish_release(
-            GitHubApi(token), repository, os.environ.get("GITHUB_SHA", ""), args.version,
-            args.notes_file.read_text(), collect_assets(args.version),
-            expected_validation=expected_validation, make_latest=args.make_latest)
+            api, repository, sha, args.version, args.notes_file.read_text(), expected,
+            expected_validation=expected_validation, make_latest=args.make_latest,
+            automatic_guard=automatic_guard)
         print(f"PASS: {outcome}: {tag}")
         return 0
     except PublicationError as error:

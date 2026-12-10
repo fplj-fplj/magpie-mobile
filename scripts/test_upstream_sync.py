@@ -575,9 +575,11 @@ class BuildLockContractTests(unittest.TestCase):
         self.assertIn("default: rikkahub-provider-layout", sync_workflow)
         self.assertNotIn("branches: [main]", sync_workflow)
         self.assertIn("github.event.client_payload.target_tag", sync_workflow)
-        self.assertIn("gh workflow run validate.yml", sync_workflow)
-        self.assertIn("publish_release=false", sync_workflow)
-        self.assertNotIn("publish_release=true", sync_workflow)
+        self.assertIn("scripts/prepare-upstream-release.py", sync_workflow)
+        self.assertIn("scripts/complete-upstream-release.py", sync_workflow)
+        self.assertIn("app/build.gradle.kts patches/mobile/manifest.json upstream.lock.properties", sync_workflow)
+        self.assertNotIn("gh pr create", sync_workflow)
+        self.assertNotIn("--force-with-lease", sync_workflow)
 
 
 if __name__ == "__main__":

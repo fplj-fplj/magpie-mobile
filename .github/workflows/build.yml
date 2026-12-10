@@ -1,4 +1,4 @@
-name: Build signed APK (manual release)
+name: Build signed APK
 
 on:
   push:
@@ -28,6 +28,16 @@ on:
           - auto
           - latest
           - keep-current
+      upstream_auto_release:
+        description: Apply the additional automatic upstream publication gates
+        required: false
+        default: false
+        type: boolean
+      upstream_base_branch:
+        description: Maintained branch that must still point to this verified commit
+        required: false
+        default: ''
+        type: string
 
 concurrency:
   group: magpie-mobile-${{ github.ref }}
@@ -95,6 +105,8 @@ jobs:
           python3 scripts/test_apk_signature.py
           python3 scripts/test_release_validation.py
           python3 scripts/test_release_publication.py
+          python3 scripts/test_prepare_upstream_release.py
+          python3 scripts/test_complete_upstream_release.py
           python3 scripts/test_cleanup_releases.py
           python3 scripts/test-device-stability.py
           python3 scripts/test_gradle_with_retries.py
@@ -212,13 +224,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/check-release-validation.py
 
-      - name: Publish the manually approved signed APK
+      - name: Publish the verified signed APK
         env:
           GH_TOKEN: ${{ github.token }}
           VALIDATION_URL: ${{ steps.validation.outputs.url }}
           VALIDATION_RUN_ID: ${{ steps.validation.outputs.run_id }}
           VALIDATION_ATTEMPT: ${{ steps.validation.outputs.attempt }}
           LATEST_MODE: ${{ inputs.latest_mode }}
+          UPSTREAM_AUTO_RELEASE: ${{ inputs.upstream_auto_release }}
+          UPSTREAM_BASE_BRANCH: ${{ inputs.upstream_base_branch }}
         run: |
           set -euo pipefail
           version_name=$(grep -E 'versionName\s*=\s*' app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/')
@@ -234,8 +248,13 @@ jobs:
           apk_name="magpie-mobile-${version_name}.apk"
           cp release-artifacts/app/build/outputs/apk/release/app-release.apk "$apk_name"
           sha256sum "$apk_name" | tee "${apk_name}.sha256"
-          printf 'Package: %s\nVersionName: %s\nVersionCode: %s\nCoreVersion: %s\nUpstreamTag: %s\nUpstreamRevision: %s\nCommit: %s\nSource: %s\nActions run: %s/%s/actions/runs/%s\nPublication: manually approved via workflow_dispatch publish_release=true\n' \
-            "$package_name" "$version_name" "$version_code" "$core_version" "$upstream_tag" "$upstream_revision" "$GITHUB_SHA" "$upstream_repository" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > build-info.txt
+          if [[ "$UPSTREAM_AUTO_RELEASE" == 'true' ]]; then
+            publication='automatic upstream release after exact-commit Validation and maintained-branch promotion'
+          else
+            publication='manually approved via workflow_dispatch publish_release=true'
+          fi
+          printf 'Package: %s\nVersionName: %s\nVersionCode: %s\nCoreVersion: %s\nUpstreamTag: %s\nUpstreamRevision: %s\nCommit: %s\nSource: %s\nActions run: %s/%s/actions/runs/%s\nPublication: %s\n' \
+            "$package_name" "$version_name" "$version_code" "$core_version" "$upstream_tag" "$upstream_revision" "$GITHUB_SHA" "$upstream_repository" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$publication" > build-info.txt
           printf 'Core: %s (nogui,androidhost; official plugins)\n' "$core_version" >> build-info.txt
           printf 'Latest mode: %s\n' "$LATEST_MODE" >> build-info.txt
           cat release-artifacts/build-tmp/mobile-core.sha256 release-artifacts/build-tmp/apk-signature.txt >> build-info.txt
@@ -246,7 +265,7 @@ jobs:
           else
             printf 'Magpie-Mobile 自动化发布 %s\n提交：%s\n' "$version_name" "$GITHUB_SHA" > "$notes_file"
           fi
-          printf '\n构建提交：`%s`\n\n签名与载荷校验通过；同提交最新 Validation 的 regression 与 runtime-emulator 均已完成并通过，发布由人工显式批准。\n\n[构建流程](%s/%s/actions/runs/%s) · [同提交验证结果（具体 attempt）](%s)\n' "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$VALIDATION_URL" >> "$notes_file"
+          printf '\n构建提交：`%s`\n\n签名与载荷校验通过；同提交最新 Validation 的 regression 与 runtime-emulator 均已完成并通过。\n\n发布方式：%s\n\n[构建流程](%s/%s/actions/runs/%s) · [同提交验证结果（具体 attempt）](%s)\n' "$GITHUB_SHA" "$publication" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$VALIDATION_URL" >> "$notes_file"
           latest_args=()
           case "$LATEST_MODE" in
             auto) ;;
