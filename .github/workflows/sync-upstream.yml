@@ -2,11 +2,11 @@ name: Sync stable Magpie upstream
 
 on:
   schedule:
-    - cron: '17 3 * * *'
+    - cron: '17 */6 * * *'
   workflow_dispatch:
     inputs:
       base_branch:
-        description: Branch that receives the generated adaptation PR
+        description: Maintained branch updated after successful candidate Validation
         required: true
         default: rikkahub-provider-layout
         type: string
@@ -32,7 +32,7 @@ jobs:
   sync:
     if: github.event_name != 'schedule' || vars.MAGPIE_UPSTREAM_SYNC_ENABLED == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 120
     env:
       BASE_BRANCH: ${{ github.event.inputs.base_branch || github.event.client_payload.base_branch || vars.MAGPIE_UPSTREAM_BASE_BRANCH || 'rikkahub-provider-layout' }}
       TARGET_TAG: ${{ github.event.inputs.target_tag || github.event.client_payload.target_tag || '' }}
@@ -47,7 +47,7 @@ jobs:
           echo "base=$BASE_BRANCH" >> "$GITHUB_OUTPUT"
         id: base
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ env.BASE_BRANCH }}
           token: ${{ secrets.MAGPIE_SYNC_TOKEN || github.token }}
@@ -57,6 +57,10 @@ jobs:
       - name: Read pinned upstream lock
         id: upstream
         run: python3 scripts/read-upstream-lock.py --format github-output >> "$GITHUB_OUTPUT"
+
+      - name: Record the maintained branch baseline
+        id: source
+        run: printf 'sha=%s\n' "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Detect the latest stable upstream release
         id: detect
@@ -73,7 +77,7 @@ jobs:
 
       - name: Check out the detected upstream revision
         if: steps.detect.outputs.update_available == 'true'
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: ${{ steps.upstream.outputs.repository }}
           ref: ${{ steps.detect.outputs.revision }}
@@ -96,9 +100,20 @@ jobs:
           echo "code=$code" >> "$GITHUB_OUTPUT"
           exit "$code"
 
+      - name: Prepare the installable Android release version and notes
+        if: steps.adapt.outcome == 'success' && steps.adapt.outputs.code == '0'
+        env:
+          PREVIOUS_TAG: ${{ steps.upstream.outputs.tag }}
+          PREVIOUS_REVISION: ${{ steps.upstream.outputs.revision }}
+        run: |
+          python3 scripts/prepare-upstream-release.py \
+            --previous-tag "$PREVIOUS_TAG" \
+            --previous-revision "$PREVIOUS_REVISION" \
+            --format github-output >> "$GITHUB_OUTPUT"
+
       - name: Upload sync report and exact adaptation patch
         if: always() && steps.detect.outputs.update_available == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: upstream-sync-${{ steps.detect.outputs.tag }}-${{ github.run_id }}
           path: build-tmp/upstream-sync/
@@ -140,74 +155,65 @@ jobs:
           set -euo pipefail
           python3 scripts/test_upstream_sync.py
           python3 scripts/test_apply_mobile_core.py
+          python3 scripts/test_prepare_upstream_release.py
+          python3 scripts/test_complete_upstream_release.py
           git diff --check
           changed=$(git status --porcelain=v1 | sed -E 's/^.. //' | LC_ALL=C sort)
-          expected=$(printf '%s\n' patches/mobile/manifest.json upstream.lock.properties | LC_ALL=C sort)
+          expected=$(printf '%s\n' RELEASE_NOTES.md app/build.gradle.kts patches/mobile/manifest.json upstream.lock.properties | LC_ALL=C sort)
           test "$changed" = "$expected"
 
       - name: Create and push the adaptation branch
         id: branch
         if: steps.adapt.outcome == 'success' && steps.adapt.outputs.code == '0'
+        env:
+          UPSTREAM_TAG: ${{ steps.detect.outputs.tag }}
+          BASE_SHA: ${{ steps.source.outputs.sha }}
         run: |
           set -euo pipefail
-          tag="${{ steps.detect.outputs.tag }}"
-          branch="automation/upstream-${tag}"
+          branch="automation/upstream-${UPSTREAM_TAG}-${BASE_SHA:0:8}"
           git config user.name "magpie-upstream-sync[bot]"
           git config user.email "magpie-upstream-sync@users.noreply.github.com"
           git switch -c "$branch"
-          git add patches/mobile/manifest.json upstream.lock.properties
-          git commit -m "chore(upstream): adapt Android host to ${tag}"
+          git add RELEASE_NOTES.md app/build.gradle.kts patches/mobile/manifest.json upstream.lock.properties
+          git -c core.hooksPath=/dev/null commit -m "chore(upstream): release Android host to ${UPSTREAM_TAG}"
           remote_sha=$(git ls-remote --heads origin "refs/heads/$branch" | awk '{print $1}')
           if [[ -n "$remote_sha" ]]; then
-            git push --force-with-lease="refs/heads/$branch:$remote_sha" origin "HEAD:refs/heads/$branch"
+            git fetch --no-tags origin "refs/heads/$branch"
+            test "$(git rev-parse "$remote_sha^")" = "$BASE_SHA"
+            test "$(git rev-parse "$remote_sha^{tree}")" = "$(git rev-parse 'HEAD^{tree}')"
+            git switch --detach "$remote_sha"
           else
             git push origin "HEAD:refs/heads/$branch"
           fi
           echo "name=$branch" >> "$GITHUB_OUTPUT"
+          printf 'sha=%s\n' "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
-      - name: Create or update the adaptation pull request
-        id: pr
-        if: steps.adapt.outcome == 'success' && steps.adapt.outputs.code == '0'
+      - name: Resume an adapted candidate whose publication was interrupted
+        id: recovery
+        if: steps.detect.outputs.update_available != 'true'
+        env:
+          UPSTREAM_TAG: ${{ steps.detect.outputs.tag }}
         run: |
           set -euo pipefail
-          body="${RUNNER_TEMP:?}/upstream-sync-pr.md"
-          cat > "$body" <<EOF
-          ## 自动适配 Magpie 稳定版
-
-          将 Android host 适配从 \`${{ steps.upstream.outputs.tag }}\` 三方合并到 \`${{ steps.detect.outputs.tag }}\`。
-
-          - 当前 revision：\`${{ steps.upstream.outputs.revision }}\`
-          - 目标 revision：\`${{ steps.detect.outputs.revision }}\`
-          - 目标 CoreVersion：\`${{ steps.detect.outputs.core_version }}\`
-          - [上游同步运行](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
-
-          生成内容只包含经过 SHA-256 校验的新上游整文件补丁、overlay 清单和 \`upstream.lock.properties\`。无冲突不表示 API 仍兼容；合并前必须等待该分支的完整 Validation 和 signed-build 运行通过。
-          EOF
-          existing=$(gh pr list --state open --head "${{ steps.branch.outputs.name }}" \
-            --json number,url --jq '.[0].url // ""')
-          if [[ -n "$existing" ]]; then
-            gh pr edit "$existing" --title "chore(upstream): adapt ${{ steps.detect.outputs.tag }}" --body-file "$body"
-            echo "url=$existing" >> "$GITHUB_OUTPUT"
-          else
-            url=$(gh pr create --base "$BASE_BRANCH" \
-              --head "${{ steps.branch.outputs.name }}" \
-              --title "chore(upstream): adapt ${{ steps.detect.outputs.tag }}" \
-              --body-file "$body")
-            echo "url=$url" >> "$GITHUB_OUTPUT"
+          if [[ "$(git log -1 --format=%s)" == "chore(upstream): release Android host to ${UPSTREAM_TAG}" ]]; then
+            printf 'sha=%s\n' "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+            printf 'name=%s\n' "$BASE_BRANCH" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Explicitly dispatch exact-branch Validation and signed build
-        if: steps.adapt.outcome == 'success' && steps.adapt.outputs.code == '0'
+      - name: Validate, advance the maintained branch and publish the signed release
+        if: steps.branch.outputs.sha != '' || steps.recovery.outputs.sha != ''
+        env:
+          BASE_SHA: ${{ steps.source.outputs.sha }}
+          CANDIDATE_REF: ${{ steps.branch.outputs.name || steps.recovery.outputs.name }}
+          CANDIDATE_SHA: ${{ steps.branch.outputs.sha || steps.recovery.outputs.sha }}
         run: |
           set -euo pipefail
-          branch="${{ steps.branch.outputs.name }}"
-          gh workflow run validate.yml --ref "$branch"
-          gh workflow run build.yml --ref "$branch" \
-            -f publish_release=false \
-            -f latest_mode=keep-current
-          printf 'Validation and signed-build dispatched for `%s`; release publication remains skipped.\n' "$branch" >> "$GITHUB_STEP_SUMMARY"
+          python3 scripts/complete-upstream-release.py \
+            --repository "$GH_REPO" \
+            --base-branch "$BASE_BRANCH" --base-sha "$BASE_SHA" \
+            --candidate-ref "$CANDIDATE_REF" --candidate-sha "$CANDIDATE_SHA"
 
       - name: Report an already-current lock
-        if: steps.detect.outputs.update_available != 'true'
+        if: steps.detect.outputs.update_available != 'true' && steps.recovery.outputs.sha == ''
         run: |
           echo "Upstream lock is already at ${{ steps.detect.outputs.tag }} (${{ steps.detect.outputs.revision }})." >> "$GITHUB_STEP_SUMMARY"
