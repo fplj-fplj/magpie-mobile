@@ -1,3 +1,11 @@
+## Magpie-Mobile 0.1.81-upstream-v0.1.6082（自动同步候选）
+
+- 上游核心：`v0.1.6061` → `v0.1.6082`。
+- 上游 revision：`c2c450eee05f5cf11994a22e2f71eccd9998ff78` → `066988b93c7897680321e4f76d13088d6f3cf847`。
+- Android 宿主核心：`0.1.6082-androidhost.4`；应用 versionName `0.1.81-upstream-v0.1.6082`，versionCode `82`。
+- 自动适配保留维护分支既有 Android 宿主策略；实际兼容性以候选提交的 Actions 结果为准。
+- 自动发布门禁：候选提交须通过 GitHub Actions 的同提交最新 Validation attempt，其中 `regression` 与 `runtime-emulator` 均实际成功；固定签名、APK／核心载荷与发布附件 SHA-256 核对无误后方可发布 Release。任何验证失败均停止发布。
+
 ## Magpie-Mobile 0.1.80-upstream-v0.1.6061（验证候选）
 
 - 上游核心更新至 Magpie `v0.1.6061`（`c2c450eee05f5cf11994a22e2f71eccd9998ff78`），Android 宿主核心 `0.1.6061-androidhost.4`。纳入保留请求共享重复数据块的内存优化、无 Claude 账户时跳过系统代理指纹检查，以及此前 Codex 后台检查按需构建、Windows 环境哈希零分配、网关近容量读取计数修复；保留插件宿主切换时请求交接、中间件超时隔离、网关请求解析与缓存优化、严格分组路由、Grok URL、Bili 通道和余额历史修复。
