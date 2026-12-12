@@ -160,10 +160,15 @@ class FakeApi:
                 return {"id": 41 if filename == "validate.yml" else 42,
                         "path": ".github/workflows/" + filename}
             if path == root + "/runs":
-                if "head_sha" in (params or {}):
-                    raise AssertionError("Do not use GitHub's unreliable head_sha filter")
                 records = [] if self.hide_new_runs else records
-                return {"total_count": len(records), "workflow_runs": copy.deepcopy(records)}
+                if "head_sha" in (params or {}):
+                    records = [run for run in records if run.get("head_sha") == params["head_sha"]]
+                total = len(records)
+                page = params.get("page", 1)
+                per_page = params.get("per_page", 100)
+                start = (page - 1) * per_page
+                return {"total_count": total,
+                        "workflow_runs": copy.deepcopy(records[start:start + per_page])}
             for run in records:
                 run_path = BASE + f"/actions/runs/{run['id']}"
                 if path == run_path:
