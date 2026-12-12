@@ -86,6 +86,10 @@ def git_bytes(root: Path, *args: str) -> bytes:
     return git(root, *args).stdout
 
 
+def progress(message: str) -> None:
+    print(f"[upstream-sync] {message}", file=sys.stderr, flush=True)
+
+
 def git_has_path(root: Path, revision: str, path: str) -> bool:
     return git(root, "cat-file", "-e", f"{revision}:{path}", check=False).returncode == 0
 
@@ -801,6 +805,7 @@ def adapt_upstream(
         raise SyncError("target release must be newer than the locked release")
     if not re.fullmatch(r"[0-9a-f]{40}", target_revision):
         raise SyncError("target revision must be a lowercase 40-character Git SHA")
+    progress(f"Checking target {target_tag} ({target_revision})")
     go_version = target_revision_details(upstream_root, target_tag, target_revision)
 
     old_exists = git(upstream_root, "cat-file", "-e", lock["revision"] + "^{commit}", check=False).returncode == 0
@@ -813,10 +818,11 @@ def adapt_upstream(
             raise SyncError("current locked revision is unavailable from the upstream remote")
 
     manifest, patches, overlays = load_manifest_bundle(lock, patch_root)
+    progress(f"Loaded {len(patches)} source patches and {len(overlays)} overlays")
 
     adaptation_patch = report_path.with_name("adaptation.patch")
     report_path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = Path(tempfile.mkdtemp(prefix="worktrees-", dir=report_path.parent))
+    temporary = Path(tempfile.mkdtemp(prefix="magpie-upstream-worktrees-"))
     old_tree = temporary / "old"
     new_tree = temporary / "new"
     added: list[Path] = []
@@ -828,6 +834,7 @@ def adapt_upstream(
                 raise SyncError("mobile manifest has a non-string patch path")
             APPLIER.safe_path(upstream_root, path)
             required_paths.append(path)
+        progress("Checking required source and overlay paths in the target revision")
         for overlay in overlays:
             path = overlay.get("path")
             if not isinstance(path, str):
@@ -856,27 +863,39 @@ def adapt_upstream(
             write_report(report_path, report)
             return 2, report
 
+        progress("Target path inventory is valid")
+        progress("Creating the locked-upstream worktree")
         run(["git", "-C", str(upstream_root), "worktree", "add", "--detach", str(old_tree), lock["revision"]])
         added.append(old_tree)
+        progress("Planning the current Android source patches")
         changes = APPLIER.plan(old_tree, patch_root, lock_path)
+        progress("Applying the current Android source patches to the locked-upstream worktree")
         APPLIER.apply(changes)
+        progress("Current Android source patches applied")
+        progress("Indexing the current Android adaptation")
         git(old_tree, "add", "-A")
         patch_data = git_bytes(old_tree, "diff", "--cached", "--binary", "--full-index", lock["revision"], "--")
         if not patch_data:
             raise SyncError("current mobile policy produced an empty adaptation patch")
         atomic_write(adaptation_patch, patch_data)
 
+        progress("Creating the target-upstream worktree")
         run(["git", "-C", str(upstream_root), "worktree", "add", "--detach", str(new_tree), target_revision])
         added.append(new_tree)
+        progress("Target-upstream worktree created")
         auto_resolved: list[str] = []
+        progress("Applying the Android adaptation with git's three-way merge")
         applied = git(new_tree, "apply", "--3way", "--index", "--whitespace=nowarn", str(adaptation_patch), check=False)
+        progress("Three-way merge completed; inspecting any conflicts")
         if applied.returncode:
             original_conflicts = [
                 value
                 for value in git_text(new_tree, "diff", "--name-only", "--diff-filter=U").splitlines()
                 if value
             ]
+            progress(f"Three-way merge reported {len(original_conflicts)} unresolved paths")
             for path in original_conflicts:
+                progress(f"Checking the recognized conflict adapter for {path}")
                 resolved = auto_resolve_conflict_file(new_tree, path)
                 if resolved:
                     auto_resolved.append(resolved)
@@ -890,6 +909,7 @@ def adapt_upstream(
                 for value in git_text(new_tree, "diff", "--name-only", "--diff-filter=U").splitlines()
                 if value
             ]
+            progress(f"Conflict adapters left {len(conflict_files)} marked files and {len(unmerged)} unmerged paths")
             if unmerged and not conflict_files:
                 conflict_files = unmerged
             markers = {
@@ -910,6 +930,7 @@ def adapt_upstream(
                 write_report(report_path, report)
                 return 2, report
 
+        progress("Generating the target source manifest and release lock")
         git(new_tree, "add", "-A")
         generated_patches = []
         generated_source_text: dict[str, str] = {}
@@ -1033,6 +1054,7 @@ def adapt_upstream(
             staged_lock.unlink(missing_ok=True)
         return 0, report
     finally:
+        progress("Removing temporary upstream worktrees")
         for worktree in reversed(added):
             git(upstream_root, "worktree", "remove", "--force", str(worktree), check=False)
         shutil.rmtree(temporary, ignore_errors=True)
