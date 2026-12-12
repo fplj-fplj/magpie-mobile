@@ -176,7 +176,7 @@
     },
     {
       "path": "internal/gui/androidhost_gatewaymode_test.go",
-      "sha256": "41ab6f798e356328c657f3781ce7e682b573570bce5cac773b2b58b078b574f0"
+      "sha256": "fb922af6c5e0b503ab7bbe05679be410ef753506d97ef381383a191a4b6524a3"
     },
     {
       "path": "internal/gui/androidhost_plugin_key.go",

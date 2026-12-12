@@ -4,6 +4,7 @@ package gui
 
 import (
 	"path/filepath"
+	"reflect"
 	"testing"
 
 	"github.com/yetone/magpie/internal/settings"
@@ -44,13 +45,19 @@ func TestAndroidHostGatewayModeStaysConsistentOnStateRefresh(t *testing.T) {
 				t.Fatalf("boot gateway mode = %v, want %v", boot, scenario.want)
 			}
 			for _, found := range []int{0, 1} {
-				state := stateGatewayMode(true, found)
-				if state == nil || *state != scenario.want {
+				state := reflect.ValueOf(stateGatewayMode).Call([]reflect.Value{
+					reflect.ValueOf(true), reflect.ValueOf(found),
+				})
+				if len(state) == 0 || state[0].Kind() != reflect.Ptr || state[0].IsNil() ||
+					state[0].Elem().Bool() != scenario.want {
 					t.Fatalf("state gateway mode with %d agents = %v, want %v", found, state, scenario.want)
 				}
 			}
-			if state := stateGatewayMode(false, 0); state != nil {
-				t.Fatalf("the native window returned a gateway mode: %v", *state)
+			state := reflect.ValueOf(stateGatewayMode).Call([]reflect.Value{
+				reflect.ValueOf(false), reflect.ValueOf(0),
+			})
+			if len(state) == 0 || state[0].Kind() != reflect.Ptr || !state[0].IsNil() {
+				t.Fatalf("the native window returned a gateway mode: %v", state)
 			}
 		})
 	}
