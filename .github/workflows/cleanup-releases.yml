@@ -1,0 +1,51 @@
+name: Weekly Release cleanup
+
+on:
+  schedule:
+    - cron: '29 4 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: release-cleanup
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+env:
+  RELEASE_CLEANUP_REF: rikkahub-provider-layout
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.RELEASE_CLEANUP_REF }}
+          persist-credentials: false
+
+      - name: Preview Release cleanup
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          echo '## Release cleanup dry-run' >> "$GITHUB_STEP_SUMMARY"
+          echo >> "$GITHUB_STEP_SUMMARY"
+          python3 scripts/cleanup-releases.py \
+            --repository "$GITHUB_REPOSITORY" \
+            --keep-newest 3 | tee "$RUNNER_TEMP/release-cleanup-plan.txt"
+          cat "$RUNNER_TEMP/release-cleanup-plan.txt" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Apply Release cleanup
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          echo '## Release cleanup apply' >> "$GITHUB_STEP_SUMMARY"
+          echo >> "$GITHUB_STEP_SUMMARY"
+          python3 scripts/cleanup-releases.py \
+            --repository "$GITHUB_REPOSITORY" \
+            --keep-newest 3 \
+            --apply \
+            --confirm 'DELETE RELEASE OBJECTS' | tee -a "$GITHUB_STEP_SUMMARY"

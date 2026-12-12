@@ -1,4 +1,4 @@
-name: Build signed APK (manual release)
+name: Build signed APK
 
 on:
   push:
@@ -7,6 +7,7 @@ on:
       - 'app/**'
       - 'core/**'
       - 'patches/**'
+      - 'upstream.lock.properties'
       - 'scripts/**'
       - '.github/workflows/build.yml'
       - '*.gradle.kts'
@@ -14,10 +15,34 @@ on:
   workflow_dispatch:
     inputs:
       publish_release:
-        description: Publish this verified signed APK as the Latest GitHub Release
+        description: Publish this verified signed APK as a prerelease
         required: true
+        default: true
+        type: boolean
+      prerelease_release:
+        description: Publish the release as a prerelease without changing Latest
+        required: true
+        default: true
+        type: boolean
+      latest_mode:
+        description: Latest behavior when publishing
+        required: true
+        default: auto
+        type: choice
+        options:
+          - auto
+          - latest
+          - keep-current
+      upstream_auto_release:
+        description: Apply the additional automatic upstream publication gates
+        required: false
         default: false
         type: boolean
+      upstream_base_branch:
+        description: Maintained branch that must still point to this verified commit
+        required: false
+        default: ''
+        type: string
 
 concurrency:
   group: magpie-mobile-${{ github.ref }}
@@ -25,27 +50,32 @@ concurrency:
 
 jobs:
   build:
+    if: github.ref_name == 'rikkahub-provider-layout' || startsWith(github.ref_name, 'automation/upstream-')
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - name: Check out the fixed upstream core
-        uses: actions/checkout@v4
+      - name: Read pinned upstream lock
+        id: upstream
+        run: python3 scripts/read-upstream-lock.py --format github-output >> "$GITHUB_OUTPUT"
+
+      - name: Check out the locked upstream core
+        uses: actions/checkout@v7
         with:
-          repository: yetone/magpie
-          ref: b52c711142a662fe18fedf5a80cb1e4aa94bce62
+          repository: ${{ steps.upstream.outputs.repository }}
+          ref: ${{ steps.upstream.outputs.revision }}
           path: build-tmp/upstream
           persist-credentials: false
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '8.10.2'
 
@@ -58,18 +88,18 @@ jobs:
 
       - name: Restore the exact Android ARM64 core
         id: core-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             build-tmp/magpie-mobile-android-arm64
             build-tmp/mobile-core.sha256
             build-tmp/mobile-core-build-info.txt
-          key: ${{ runner.os }}-androidhost-arm64-go1.26.8-ndk${{ steps.ndk.outputs.version }}-b52c7111-${{ hashFiles('patches/mobile/**', 'scripts/apply-mobile-core.py', 'scripts/build-android-release-runtime.sh') }}
+          key: ${{ runner.os }}-androidhost-arm64-go${{ steps.upstream.outputs.go_version }}-ndk${{ steps.ndk.outputs.version }}-${{ steps.upstream.outputs.revision }}-${{ hashFiles('patches/mobile/**', 'upstream.lock.properties', 'scripts/apply-mobile-core.py', 'scripts/read-upstream-lock.py', 'scripts/build-android-release-runtime.sh') }}
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         if: steps.core-cache.outputs.cache-hit != 'true'
         with:
-          go-version-file: build-tmp/upstream/go.mod
+          go-version: ${{ steps.upstream.outputs.go_version }}
           cache-dependency-path: build-tmp/upstream/go.sum
 
       - name: Check actual startup manifest contract
@@ -79,7 +109,14 @@ jobs:
           python3 scripts/check-android-network-build.py
           python3 scripts/check-ui-assets.py
           python3 scripts/test_apk_signature.py
+          python3 scripts/test_release_validation.py
+          python3 scripts/test_release_publication.py
+          python3 scripts/test_prepare_upstream_release.py
+          python3 scripts/test_complete_upstream_release.py
+          python3 scripts/test_cleanup_releases.py
           python3 scripts/test-device-stability.py
+          python3 scripts/test_gradle_with_retries.py
+          python3 scripts/read-upstream-lock.py --get revision
 
       - name: Apply hash-pinned Android host adaptation
         run: |
@@ -88,7 +125,7 @@ jobs:
           python3 scripts/apply-mobile-core.py --source-root build-tmp/upstream
 
       - name: Restore verified Android Bun archive
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: build-tmp/bun.zip
           key: bun-android-arm64-1.4.2-a1c7e2983f1bb651
@@ -115,7 +152,7 @@ jobs:
         env:
           MAGPIE_SIGNING_STORE: ${{ runner.temp }}/magpie-release.jks
           MAGPIE_SIGNING_PASSWORD: ${{ secrets.MAGPIE_SIGNING_PASSWORD }}
-        run: gradle :app:assembleRelease --no-daemon --stacktrace --build-cache
+        run: bash scripts/gradle-with-retries.sh gradle :app:assembleRelease --no-daemon --stacktrace --build-cache
 
       - name: Verify pinned APK signing certificate
         run: |
@@ -140,23 +177,23 @@ jobs:
         run: python3 scripts/runtimeprobe.py --apk app/build/outputs/apk/release/app-release.apk --abi arm64-v8a
 
       - name: Upload APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: apk-${{ github.sha }}
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
 
       - name: Upload exported Room schema
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: room-schema-${{ github.sha }}
           path: app/schemas/
           if-no-files-found: error
 
       - name: Upload signed release bundle
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
-          name: signed-release-${{ github.sha }}
+          name: signed-release-${{ github.sha }}-attempt-${{ github.run_attempt }}
           path: |
             app/build/outputs/apk/release/app-release.apk
             build-tmp/mobile-core.sha256
@@ -166,43 +203,123 @@ jobs:
 
   publish:
     needs: build
-    if: github.event_name == 'workflow_dispatch' && inputs.publish_release
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_release && (github.ref_name == 'rikkahub-provider-layout' || startsWith(github.ref_name, 'automation/upstream-'))
+    concurrency:
+      group: magpie-release-publication
+      cancel-in-progress: false
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     permissions:
       contents: write
+      actions: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+
+      - name: Read pinned upstream lock
+        id: upstream
+        run: python3 scripts/read-upstream-lock.py --format github-output >> "$GITHUB_OUTPUT"
 
       - name: Download the verified signed APK and evidence
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
-          name: signed-release-${{ github.sha }}
+          name: signed-release-${{ github.sha }}-attempt-${{ github.run_attempt }}
           path: release-artifacts
 
-      - name: Publish the manually approved signed APK
+      - name: Require successful Validation for this exact commit
+        id: validation
         env:
           GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/check-release-validation.py --wait-seconds 5400
+
+      - name: Prepare verified release evidence
+        id: publication
+        env:
+          VALIDATION_URL: ${{ steps.validation.outputs.url }}
+          VALIDATION_RUN_ID: ${{ steps.validation.outputs.run_id }}
+          VALIDATION_ATTEMPT: ${{ steps.validation.outputs.attempt }}
+          LATEST_MODE: ${{ inputs.latest_mode || 'auto' }}
+          PRE_RELEASE_RELEASE: ${{ inputs.prerelease_release }}
+          UPSTREAM_AUTO_RELEASE: ${{ inputs.upstream_auto_release || 'false' }}
+          UPSTREAM_BASE_BRANCH: ${{ inputs.upstream_base_branch || '' }}
         run: |
           set -euo pipefail
           version_name=$(grep -E 'versionName\s*=\s*' app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/')
+          version_code=$(grep -E 'versionCode\s*=\s*' app/build.gradle.kts | sed -E 's/[^0-9]*([0-9]+).*/\1/')
+          package_name=$(grep -E 'applicationId\s*=\s*' app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/')
+          core_version=$(python3 scripts/read-upstream-lock.py --get coreVersion)
+          upstream_tag=$(python3 scripts/read-upstream-lock.py --get tag)
+          upstream_revision=$(python3 scripts/read-upstream-lock.py --get revision)
+          upstream_repository=$(python3 scripts/read-upstream-lock.py --get repository)
+          if [[ "$PRE_RELEASE_RELEASE" == 'true' ]]; then
+            release_channel=prerelease
+            release_latest_mode='preserve-current (prerelease)'
+          else
+            release_channel=stable
+            release_latest_mode="$LATEST_MODE"
+          fi
+          test -n "$version_name" && test -n "$version_code" && test -n "$package_name"
           tag="v${version_name}-${GITHUB_SHA:0:8}"
+          test "${tag##*-}" = "${GITHUB_SHA:0:8}"
           apk_name="magpie-mobile-${version_name}.apk"
           cp release-artifacts/app/build/outputs/apk/release/app-release.apk "$apk_name"
           sha256sum "$apk_name" | tee "${apk_name}.sha256"
-          printf 'Commit: %s\nSource: b52c711142a662fe18fedf5a80cb1e4aa94bce62\nCore: 0.1.3781-androidhost.2 (nogui,androidhost; official plugins)\nActions run: %s/%s/actions/runs/%s\nPublication: manually approved via workflow_dispatch publish_release=true\n' "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > build-info.txt
+          if [[ "$UPSTREAM_AUTO_RELEASE" == 'true' ]]; then
+            publication='automatic upstream release after exact-commit Validation and maintained-branch promotion'
+          else
+            publication='manually approved via workflow_dispatch publish_release=true'
+          fi
+          printf 'Package: %s\nVersionName: %s\nVersionCode: %s\nCoreVersion: %s\nUpstreamTag: %s\nUpstreamRevision: %s\nCommit: %s\nSource: %s\nActions run: %s/%s/actions/runs/%s/attempts/%s\nPublication: %s\nReleaseChannel: %s\n' \
+            "$package_name" "$version_name" "$version_code" "$core_version" "$upstream_tag" "$upstream_revision" "$GITHUB_SHA" "$upstream_repository" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$publication" "$release_channel" > build-info.txt
+          printf 'Core: %s (nogui,androidhost; official plugins)\n' "$core_version" >> build-info.txt
+          printf 'Latest mode: %s\n' "$release_latest_mode" >> build-info.txt
           cat release-artifacts/build-tmp/mobile-core.sha256 release-artifacts/build-tmp/apk-signature.txt >> build-info.txt
-          printf 'Validation workflow runs independently; its result does not gate this release.\n' >> build-info.txt
+          printf 'Validation: %s\nValidation attempt: %s (regression and runtime-emulator completed successfully)\n' "$VALIDATION_URL" "$VALIDATION_ATTEMPT" >> build-info.txt
           notes_file="release-artifacts/release-notes.md"
           if [ -f "RELEASE_NOTES.md" ]; then
             awk 'BEGIN { section = 0 } /^## / { section++ } section == 1 { print } section == 2 { exit }' "RELEASE_NOTES.md" > "$notes_file"
           else
             printf 'Magpie-Mobile 自动化发布 %s\n提交：%s\n' "$version_name" "$GITHUB_SHA" > "$notes_file"
           fi
-          printf '\n构建提交：`%s`\n\n签名与载荷校验通过；运行测试在独立 Validation 流程查看，不阻止 APK 发布。\n\n[构建流程](%s/%s/actions/runs/%s) · [同提交验证结果](%s/%s/actions/workflows/validate.yml?query=sha%%3A%s)\n' "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_SHA" >> "$notes_file"
-          if ! gh release view "$tag" >/dev/null 2>&1; then
-            gh release create "$tag" --title "Magpie-Mobile ${version_name} (${GITHUB_SHA:0:8})" --notes-file "$notes_file" --target "$GITHUB_SHA" --latest
-          else
-            gh release edit "$tag" --title "Magpie-Mobile ${version_name} (${GITHUB_SHA:0:8})" --notes-file "$notes_file" --prerelease=false --latest
+          printf '\n构建提交：`%s`\n\n签名与载荷校验通过；同提交最新 Validation 的 regression 与 runtime-emulator 均已完成并通过。\n\n发布方式：%s\n\n[构建流程](%s/%s/actions/runs/%s/attempts/%s) · [同提交验证结果（具体 attempt）](%s)\n' "$GITHUB_SHA" "$publication" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$VALIDATION_URL" >> "$notes_file"
+          mkdir -p publication-evidence
+          cp "$apk_name" "${apk_name}.sha256" build-info.txt \
+            release-artifacts/build-tmp/mobile-core-build-info.txt publication-evidence/
+          printf 'version_name=%s\nnotes_file=%s\ntag=%s\n' "$version_name" "$notes_file" "$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Upload exact publication evidence
+        uses: actions/upload-artifact@v7
+        with:
+          name: publication-evidence-${{ github.sha }}-attempt-${{ github.run_attempt }}
+          path: publication-evidence/*
+          if-no-files-found: error
+
+      - name: Publish the verified signed APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VALIDATION_URL: ${{ steps.validation.outputs.url }}
+          VALIDATION_RUN_ID: ${{ steps.validation.outputs.run_id }}
+          VALIDATION_ATTEMPT: ${{ steps.validation.outputs.attempt }}
+          LATEST_MODE: ${{ inputs.latest_mode || 'auto' }}
+          PRE_RELEASE_RELEASE: ${{ inputs.prerelease_release }}
+          UPSTREAM_AUTO_RELEASE: ${{ inputs.upstream_auto_release || 'false' }}
+          UPSTREAM_BASE_BRANCH: ${{ inputs.upstream_base_branch || '' }}
+          RELEASE_VERSION: ${{ steps.publication.outputs.version_name }}
+          RELEASE_NOTES_FILE: ${{ steps.publication.outputs.notes_file }}
+          RELEASE_TAG: ${{ steps.publication.outputs.tag }}
+        run: |
+          set -euo pipefail
+          latest_args=()
+          if [[ "$PRE_RELEASE_RELEASE" != 'true' ]]; then
+            case "$LATEST_MODE" in
+              auto) ;;
+              latest) latest_args+=(--make-latest) ;;
+              keep-current) latest_args+=(--no-make-latest) ;;
+              *) printf 'Unsupported latest_mode: %s\n' "$LATEST_MODE" >&2; exit 1 ;;
+            esac
           fi
-          gh release upload "$tag" "$apk_name" "${apk_name}.sha256" build-info.txt release-artifacts/build-tmp/mobile-core-build-info.txt --clobber
-          printf '已发布 [%s](%s/%s/releases/tag/%s)\n' "$apk_name" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$tag" >> "$GITHUB_STEP_SUMMARY"
+          python3 scripts/publish-verified-release.py --version "$RELEASE_VERSION" \
+            --notes-file "$RELEASE_NOTES_FILE" \
+            "${latest_args[@]}"
+          printf '发布附件已核对 [magpie-mobile-%s.apk](%s/%s/releases/tag/%s)\n' \
+            "$RELEASE_VERSION" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" \
+            "$RELEASE_TAG" >> "$GITHUB_STEP_SUMMARY"
