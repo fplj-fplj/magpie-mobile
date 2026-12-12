@@ -565,6 +565,29 @@ def merge_android_gateway_mode(ours: str, theirs: str) -> str | None:
         return None
     indent = re.match(r"^[ \t]*", first_line).group(0)
 
+    desktop_state = '''on, why := gatewaymode.Decide(WebGateway.Load(), containerKept, func() bool { return found > 0 || agentsHere() })
+if !on {
+	why = ""
+}
+return &on, why'''
+    android_state = '''if mobilepolicy.FullAdmin {
+	on, _ := gatewayMode(true)
+	return &on
+}
+on, _ := gatewaymode.Decide(WebGateway.Load(), containerKept, func() bool { return found > 0 || agentsHere() })
+return &on'''
+    if set(sides) == {desktop_state, android_state}:
+        merged = '''if mobilepolicy.FullAdmin {
+	on, why := gatewayMode(true)
+	return &on, why
+}
+on, why := gatewaymode.Decide(WebGateway.Load(), containerKept, func() bool { return found > 0 || agentsHere() })
+if !on {
+	why = ""
+}
+return &on, why'''
+        return textwrap.indent(merged, indent) + "\n"
+
     if "mobilepolicy.FullAdmin" in joined and "containerKept()" in joined and "android-host" in joined:
         merged = (
             'if mobilepolicy.FullAdmin {\n'

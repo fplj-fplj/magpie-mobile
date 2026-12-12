@@ -331,6 +331,26 @@ class UpstreamSyncTests(unittest.TestCase):
             r'if !agentsHere\(\) \{\s+return true, "no-agents"\s+\}',
         )
 
+    def test_android_gateway_state_preserves_upstream_reason_and_full_admin(self):
+        desktop = (
+            "on, why := gatewaymode.Decide(WebGateway.Load(), containerKept, "
+            "func() bool { return found > 0 || agentsHere() })\n"
+            "if !on {\n\twhy = \"\"\n}\nreturn &on, why"
+        )
+        android = (
+            "if mobilepolicy.FullAdmin {\n\ton, _ := gatewayMode(true)\n\treturn &on\n}\n"
+            "on, _ := gatewaymode.Decide(WebGateway.Load(), containerKept, "
+            "func() bool { return found > 0 || agentsHere() })\nreturn &on"
+        )
+        for ours, theirs in ((desktop, android), (android, desktop)):
+            with self.subTest(ours=ours[:20]):
+                merged = sync.merge_android_gateway_mode(ours, theirs)
+                self.assertIn("if mobilepolicy.FullAdmin", merged)
+                self.assertIn("on, why := gatewaymode.Decide", merged)
+                self.assertIn("return &on, why", merged)
+                self.assertNotIn("return &on\n", merged)
+        self.assertIsNone(sync.merge_android_gateway_mode(android.replace("FullAdmin", "Unknown"), desktop))
+
     def test_android_plugin_restart_keeps_backoff_and_refreshes_credentials_first(self):
         host = self.repo / "internal/plugin/host.go"
         host.parent.mkdir(parents=True)
