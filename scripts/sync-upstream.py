@@ -484,15 +484,27 @@ def merge_android_backup_export_handler(ours: str, theirs: str) -> str | None:
     if not all(token in host for token in required_host):
         return None
 
-    body = re.search(
-        r"(?m)^(?P<indent>[ \t]*)const body = \{\n"
-        r"(?P<fields>(?:[ \t]+[^\n]+\n)+)"
-        r"(?P=indent)\};\n",
-        host,
-    )
-    if body is None:
+    lines = host.splitlines(keepends=True)
+    bodies = []
+    for start, line in enumerate(lines):
+        declaration = re.fullmatch(r"(?P<indent>[ \t]*)const body = \{\r?\n", line)
+        if declaration is None:
+            continue
+        body_indent = declaration["indent"]
+        end = start + 1
+        while end < len(lines):
+            field_line = lines[end].rstrip("\r\n")
+            indent_length = len(field_line) - len(field_line.lstrip(" \t"))
+            if (not lines[end].endswith("\n") or not field_line.strip()
+                    or indent_length <= len(body_indent)):
+                break
+            end += 1
+        if end < len(lines) and lines[end].rstrip("\r\n") == body_indent + "};":
+            bodies.append((start, end, lines[start + 1:end]))
+    if len(bodies) != 1:
         return None
-    fields = [line.strip().removesuffix(",") for line in body["fields"].splitlines()]
+    body_start, body_end, body_fields = bodies[0]
+    fields = [line.strip().removesuffix(",") for line in body_fields]
     expected_body = [
         "pass: p1.value",
         "keys: keys.checked",
@@ -512,11 +524,15 @@ def merge_android_backup_export_handler(ours: str, theirs: str) -> str | None:
             -1,
             "moveSignIns: window.bootPrefs?.androidHost !== true && si.checked && mv.checked",
         )
-    field_indent = re.search(r"(?m)^(?P<indent>[ \t]+)pass: p1\.value,?$", body["fields"])
+    field_indent = None
+    for line, field in zip(body_fields, fields):
+        if field == "pass: p1.value":
+            field_indent = line[:len(line) - len(line.lstrip(" \t"))]
+            break
     if field_indent is None:
         return None
-    updated_fields = "".join(field_indent["indent"] + field + ",\n" for field in fields)
-    return host[:body.start("fields")] + updated_fields + host[body.end("fields"):]
+    updated_fields = "".join(field_indent + field + ",\n" for field in fields)
+    return "".join(lines[:body_start + 1]) + updated_fields + "".join(lines[body_end:])
 
 
 def hide_android_signin_move_option(text: str) -> str | None:
