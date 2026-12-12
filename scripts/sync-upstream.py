@@ -283,8 +283,9 @@ def replace_conflict_blocks(text: str, resolve) -> str:
             output.extend(lines[cursor:])
             return "".join(output)
         original = "".join(lines[cursor:end + 1])
+        outside_text = "".join(lines[:cursor] + lines[end + 1:])
         replacement = resolve("".join(lines[cursor + 1:separator]),
-                              "".join(lines[separator + 1:end]))
+                              "".join(lines[separator + 1:end]), outside_text)
         output.append(original if replacement is None else replacement)
         cursor = end + 1
     return "".join(output)
@@ -676,13 +677,13 @@ def auto_resolve_conflict_file(root: Path, name: str) -> str | None:
     if not has_conflict_markers(text):
         return None
 
-    def resolve(ours: str, theirs: str) -> str | None:
+    def resolve(ours: str, theirs: str, outside_text: str) -> str | None:
         progress(f"Checking import conflict adapter for {name}")
         merged = merge_import_conflict(ours, theirs)
         if merged is not None:
             outside_imports = {
                 line.strip()
-                for line in (text[:match.start()] + text[match.end():]).splitlines()
+                for line in outside_text.splitlines()
                 if GO_IMPORT_LINE.fullmatch(line)
             }
             merged_lines = [
@@ -706,9 +707,9 @@ def auto_resolve_conflict_file(root: Path, name: str) -> str | None:
             merged = merge_android_plugin_restart(ours, theirs)
         return merged
 
-    def resolve_block(ours: str, theirs: str) -> str | None:
+    def resolve_block(ours: str, theirs: str, outside_text: str) -> str | None:
         progress(f"Applying the conflict adapter for {name}")
-        result = resolve(ours, theirs)
+        result = resolve(ours, theirs, outside_text)
         progress(f"Conflict adapter {'recognized' if result is not None else 'did not recognize'} {name}")
         return result
 
