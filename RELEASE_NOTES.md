@@ -1,3 +1,11 @@
+## Magpie-Mobile 0.1.82-upstream-v0.1.6312（自动同步候选）
+
+- 上游核心：`v0.1.6082` → `v0.1.6312`。
+- 上游 revision：`066988b93c7897680321e4f76d13088d6f3cf847` → `13b5dac2bc40ea8933cd04711247de896ffd7bc4`。
+- Android 宿主核心：`0.1.6312-androidhost.4`；应用 versionName `0.1.82-upstream-v0.1.6312`，versionCode `83`。
+- 自动适配保留维护分支既有 Android 宿主策略；实际兼容性以候选提交的 Actions 结果为准。
+- 自动发布门禁：候选提交须通过 GitHub Actions 的同提交最新 Validation attempt，其中 `regression` 与 `runtime-emulator` 均实际成功；固定签名、APK／核心载荷与发布附件 SHA-256 核对无误后方可发布 Release。任何验证失败均停止发布。
+
 ## Magpie-Mobile 0.1.81-upstream-v0.1.6082（自动同步候选）
 
 - 上游核心：`v0.1.6061` → `v0.1.6082`。
