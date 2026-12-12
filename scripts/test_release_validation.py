@@ -121,7 +121,7 @@ class ReleaseValidationTest(unittest.TestCase):
         self.assertIn("default: true", inputs.split("publish_release:", 1)[1].split("prerelease_release:", 1)[0])
         self.assertIn("prerelease_release:", inputs)
         self.assertIn("default: true", inputs.split("prerelease_release:", 1)[1].split("latest_mode:", 1)[0])
-        self.assertIn("--wait-seconds 5400", publish)
+        self.assertIn("--wait-seconds 5400", workflow)
         self.assertEqual(2, workflow.count("name: signed-release-${{ github.sha }}-attempt-${{ github.run_attempt }}"))
         self.assertIn("name: publication-evidence-${{ github.sha }}-attempt-${{ github.run_attempt }}", workflow)
         self.assertIn('if [[ "$PRE_RELEASE_RELEASE" != \'true\' ]]; then', workflow)
@@ -286,7 +286,7 @@ class ReleaseValidationTest(unittest.TestCase):
         records[-1]["conclusion"] = "failure"
         api = FakeApi(runs=records)
         self.blocked(api)
-        self.assertIn((RUNS_PATH, {"per_page": 100, "page": 2}), api.calls)
+        self.assertIn((RUNS_PATH, {"head_sha": SHA, "per_page": 100, "page": 2}), api.calls)
 
     def test_required_jobs_can_appear_on_later_pages(self):
         jobs = [job_record("optional-" + str(index), index + 10) for index in range(99)]
