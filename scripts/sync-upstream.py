@@ -22,9 +22,6 @@ ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_LOCK = ROOT / "upstream.lock.properties"
 DEFAULT_PATCH_ROOT = ROOT / "patches" / "mobile"
 DEFAULT_REPORT = ROOT / "build-tmp" / "upstream-sync" / "report.json"
-CONFLICT_BLOCK = re.compile(
-    r"(?ms)^<<<<<<< [^\r\n]*\r?\n(.*?)^=======\r?\n(.*?)^>>>>>>> [^\r\n]*\r?\n"
-)
 GO_IMPORT_LINE = re.compile(r'^\t+(?:(?:[A-Za-z_][A-Za-z0-9_]*|[._])\s+)?"[^"]+"$')
 
 
@@ -252,6 +249,45 @@ def conflict_markers(path: Path) -> list[int]:
         for number, line in enumerate(lines, 1)
         if line.startswith(("<<<<<<<", "=======", ">>>>>>>"))
     ]
+
+
+def has_conflict_markers(text: str) -> bool:
+    return any(line.startswith(("<<<<<<<", "=======", ">>>>>>>")) for line in text.splitlines())
+
+
+def replace_conflict_blocks(text: str, resolve) -> str:
+    lines = text.splitlines(keepends=True)
+    output: list[str] = []
+    cursor = 0
+    while cursor < len(lines):
+        if not lines[cursor].startswith("<<<<<<< "):
+            output.append(lines[cursor])
+            cursor += 1
+            continue
+        separator = cursor + 1
+        while separator < len(lines) and lines[separator].rstrip("\r\n") != "=======":
+            if lines[separator].startswith("<<<<<<< "):
+                output.extend(lines[cursor:])
+                return "".join(output)
+            separator += 1
+        if separator == len(lines):
+            output.extend(lines[cursor:])
+            return "".join(output)
+        end = separator + 1
+        while end < len(lines) and not lines[end].startswith(">>>>>>> "):
+            if lines[end].startswith("<<<<<<< "):
+                output.extend(lines[cursor:])
+                return "".join(output)
+            end += 1
+        if end == len(lines):
+            output.extend(lines[cursor:])
+            return "".join(output)
+        original = "".join(lines[cursor:end + 1])
+        replacement = resolve("".join(lines[cursor + 1:separator]),
+                              "".join(lines[separator + 1:end]))
+        output.append(original if replacement is None else replacement)
+        cursor = end + 1
+    return "".join(output)
 
 
 def make_conflict_report(
@@ -637,11 +673,11 @@ def auto_resolve_conflict_file(root: Path, name: str) -> str | None:
         text = path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as error:
         raise SyncError(f"cannot inspect conflicted text file: {name}: {error}") from None
-    if not CONFLICT_BLOCK.search(text):
+    if not has_conflict_markers(text):
         return None
 
-    def resolve(match: re.Match[str]) -> str:
-        ours, theirs = match.group(1), match.group(2)
+    def resolve(ours: str, theirs: str) -> str | None:
+        progress(f"Checking import conflict adapter for {name}")
         merged = merge_import_conflict(ours, theirs)
         if merged is not None:
             outside_imports = {
@@ -661,15 +697,25 @@ def auto_resolve_conflict_file(root: Path, name: str) -> str | None:
         if merged is None and name == "internal/gui/backup.go":
             merged = merge_android_backup_export_fields(ours, theirs)
         if merged is None and name == "internal/gui/assets/syncfiles.js":
+            progress("Checking Android backup-export handler adaptation")
             merged = merge_android_backup_export_handler(ours, theirs)
+            progress("Android backup-export handler adaptation completed")
         if merged is None and name == "internal/gui/gatewaymode.go":
             merged = merge_android_gateway_mode(ours, theirs)
         if merged is None and name == "internal/plugin/host.go":
             merged = merge_android_plugin_restart(ours, theirs)
-        return merged if merged is not None else match.group(0)
+        return merged
 
-    updated = CONFLICT_BLOCK.sub(resolve, text)
-    if name == "internal/gui/assets/syncfiles.js" and not CONFLICT_BLOCK.search(updated):
+    def resolve_block(ours: str, theirs: str) -> str | None:
+        progress(f"Applying the conflict adapter for {name}")
+        result = resolve(ours, theirs)
+        progress(f"Conflict adapter {'recognized' if result is not None else 'did not recognize'} {name}")
+        return result
+
+    progress(f"Parsing conflict blocks in {name}")
+    updated = replace_conflict_blocks(text, resolve_block)
+    progress(f"Conflict block parsing completed for {name}")
+    if name == "internal/gui/assets/syncfiles.js" and not has_conflict_markers(updated):
         updated = hide_android_signin_move_option(updated)
         if updated is None:
             return None
@@ -678,7 +724,7 @@ def auto_resolve_conflict_file(root: Path, name: str) -> str | None:
     if updated == text:
         return None
     atomic_write(path, updated.encode("utf-8"), path.stat().st_mode & 0o777)
-    return name if not CONFLICT_BLOCK.search(updated) else None
+    return name if not has_conflict_markers(updated) else None
 
 
 def validate_android_security_surface(sources: dict[str, str]) -> None:
