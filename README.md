@@ -2,15 +2,19 @@
 
 把 [usemagpie.ai 的 Magpie](https://github.com/yetone/magpie)（AI 模型网关，MIT）移植为 Android 原生独立 APK：提供后台模型网关、其他 App 接入、应用内聊天与双编辑入口。当前实现范围见 [完整核心与双编辑说明](docs/full-core-dual-editors.md)，长期规划见 [移植计划](plan.md)。
 
-## 最新正式版本：0.1.79-upstream-v0.1.5643
+## 最新正式版本
 
-- Release [`v0.1.79-upstream-v0.1.5643-f9aba035`](https://github.com/fplj-fplj/magpie-mobile/releases/tag/v0.1.79-upstream-v0.1.5643-f9aba035) 已成为 Latest，可[直接下载 ARM64 签名 APK](https://github.com/fplj-fplj/magpie-mobile/releases/download/v0.1.79-upstream-v0.1.5643-f9aba035/magpie-mobile-0.1.79-upstream-v0.1.5643.apk)。上游固定在发布候选冻结时的最新稳定版 `v0.1.5643`；Android 加密备份兼容技能和 MCP 独立选择。聊天长回复跟随实际正文末尾，手动上翻保留阅读位置，可点暖色“回到最新”按钮恢复跟随。
+当前稳定 Latest 为 0.1.81；请从 [GitHub Latest Release](https://github.com/fplj-fplj/magpie-mobile/releases/latest) 获取当前 tag 与 APK。以下是最近一条详细验收记录，当前仅作历史证据。
+
+## 历史验收记录：0.1.79-upstream-v0.1.5643
+
+- Release [`v0.1.79-upstream-v0.1.5643-f9aba035`](https://github.com/fplj-fplj/magpie-mobile/releases/tag/v0.1.79-upstream-v0.1.5643-f9aba035) 发布时曾成为 Latest；上游固定在发布候选冻结时的稳定版 `v0.1.5643`。该版包含 Android 加密备份兼容技能、MCP 独立选择及聊天长回复跟随修复。
 - 最终提交 `f9aba035c0f549adbf83b0b0c1c16faf5d72f204` 的 [Validation `47384625125`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/47384625125) 与[正式构建／发布 `47389423223`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/47389423223) 均成功。JVM 1,155 项、Android API 35 x86_64 模拟器 35 项均零失败／错误／跳过，Go、TLS、官方与社区插件及 race 检查通过；正式 ARM64 包已核对固定签名、版本与 Go/Bun 载荷。
 - 正式 APK 为 115,928,904 bytes，SHA-256 `2a1abf57ac935a2c0ae94af6ecbaed1af71700727011f27f97e265edafa4011c`。四项附件均可公开下载，公开 APK、checksum、正式 Actions artifact 与 GitHub digest 一致。详见 [0.1.79 验收记录](docs/bugfixes-0.1.79.md)。
 
 ## 历史正式版本：0.1.78-upstream-v0.1.5418
 
-- Release [`v0.1.78-upstream-v0.1.5418-e17c7b5a`](https://github.com/fplj-fplj/magpie-mobile/releases/tag/v0.1.78-upstream-v0.1.5418-e17c7b5a) 仍保留。上游 Magpie 固定在 `v0.1.5418`，修复机构自有登录成员的路由与挂起请求模型读取时序；聊天空状态提供仅填入草稿的可编辑提问起点。最终提交 `e17c7b5a1955053eca8c9f447c2f751eaabfa9c3` 的 Validation [`46932976927`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/46932976927) 与正式构建／发布 [`46934129823`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/46934129823) 均成功。JVM 1,155 项及 Android API 35 模拟器 34 项零失败／错误／跳过，Go、TLS、插件、race 和 Android Go/Bun 验收通过。正式 APK 为 114,875,644 bytes，SHA-256 `ccf544faa437d1d2918521694a311810ee79bbf1e269e65a30a820305455046a`；公开下载、checksum、正式 Actions artifact 与 GitHub digest 相符，签名证书及版本已核对。详见 [0.1.78 验收记录](docs/bugfixes-0.1.78.md)。
+- Release [`v0.1.78-upstream-v0.1.5418-e17c7b5a`](https://github.com/fplj-fplj/magpie-mobile/releases/tag/v0.1.78-upstream-v0.1.5418-e17c7b5a) 发布时曾公开。上游 Magpie 固定在 `v0.1.5418`，修复机构自有登录成员的路由与挂起请求模型读取时序；聊天空状态提供仅填入草稿的可编辑提问起点。最终提交 `e17c7b5a1955053eca8c9f447c2f751eaabfa9c3` 的 Validation [`46932976927`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/46932976927) 与正式构建／发布 [`46934129823`](https://github.com/fplj-fplj/magpie-mobile/actions/runs/46934129823) 均成功。JVM 1,155 项及 Android API 35 模拟器 34 项零失败／错误／跳过，Go、TLS、插件、race 和 Android Go/Bun 验收通过。正式 APK 为 114,875,644 bytes，SHA-256 `ccf544faa437d1d2918521694a311810ee79bbf1e269e65a30a820305455046a`；公开下载、checksum、正式 Actions artifact 与 GitHub digest 相符，签名证书及版本已核对。详见 [0.1.78 验收记录](docs/bugfixes-0.1.78.md)。
 
 ## 历史正式版本：0.1.77-upstream-v0.1.5336
 
@@ -42,7 +46,7 @@
 
 ## 上游自动更新
 
-GitHub Actions 每六小时检测上游稳定 Release，自动三方适配、递增 Android 版本并运行候选提交的完整 Validation。验证成功后推进维护分支，完成签名构建、APK／核心载荷和附件 SHA-256 核对，再自动发布为 Latest。合并冲突、测试失败、签名异常或分支变化会停止该次发布；报告与产物保留在 Actions。详见 [发布规则](docs/release-policy.md)。
+GitHub Actions 每六小时检测上游稳定 Release，自动三方适配、递增 Android 版本并运行候选提交的完整 Validation。验证成功后推进维护分支，完成签名构建、APK／核心载荷和附件 SHA-256 核对，再自动发布为预发布；预发布不会替换当前稳定 Latest。合并冲突、测试失败、签名异常或分支变化会停止该次发布；报告与产物保留在 Actions。详见 [发布规则](docs/release-policy.md)。
 
 ## 上一正式版本：0.1.66-update-center
 
@@ -154,7 +158,7 @@ GitHub Actions 每六小时检测上游稳定 Release，自动三方适配、递
 
 ## 验证与操作
 
-`Build signed APK (manual release)` 在 `main` 更新时负责固定源码／补丁、ARM64 核心、APK 编译、签名与载荷校验，并把签名产物保存在对应 Actions run，不自动创建 Release。确认版本可用后，手动运行该工作流并勾选 `publish_release`；发布门禁还要求同提交最新可信 `Validation` attempt 的 `regression` 与 `runtime-emulator` 均已完成并成功。附件先上传至草稿并核对名称、大小和 SHA-256，再公开为 Latest，已公开版本不覆盖附件或移动 tag。核心按上游、Go／NDK 版本和补丁哈希缓存，UI 修改可复用核心。`Validation` 独立运行 JVM、Go、真实插件与 Android 模拟器测试，失败保留报告，不阻止已经成功构建的签名产物归档。文档修改不触发重复编译。本地不运行编译。
+`Build signed APK` 工作流文件保留在默认分支供 GitHub Actions 注册，但 `build` 与 `publish` job 仅允许维护分支 `rikkahub-provider-layout` 和 `automation/upstream-*` 候选分支执行；默认 `main` 上的 push／手动运行都不会触发构建或发布。允许的分支手动运行时 `publish_release` 与 `prerelease_release` 默认开启并发布预发布；发布门禁要求同提交最新可信 `Validation` attempt 的 `regression` 与 `runtime-emulator` 均已完成并成功，附件先上传至草稿并核对名称、大小和 SHA-256，再公开；预发布保持稳定 Latest 不变。已公开版本不覆盖附件或移动 tag。核心按上游、Go／NDK 版本和补丁哈希缓存，UI 修改可复用核心。`Validation` 独立运行 JVM、Go、真实插件与 Android 模拟器测试，失败保留报告，不阻止已经成功构建的签名产物归档。文档修改不触发重复编译。本地不运行编译。
 
 [下载 GitHub Latest 签名 APK](https://github.com/fplj-fplj/magpie-mobile/releases/latest)。历史 0.1.66 正式 APK 为 114,082,824 bytes，SHA-256 `01292c5b8814bc48c9ea5738b4f14e037a6488d7fea24ceb394dab8ead307e42`；历史 0.1.64 正式 APK 为 103,617,320 bytes，SHA-256 `c3b8c92bfb5172dc773447109d776ff9476ac49a32985138eddbfb4c6c89dc8a`；固定签名与 ARM64 载荷均已核对。
 

@@ -24,14 +24,15 @@ _AUTO_LATEST = object()
 
 
 class FakeApi:
-    def __init__(self, expected, draft=None, existing=None, latest=_AUTO_LATEST, version=VERSION):
+    def __init__(self, expected, draft=None, existing=None, latest=_AUTO_LATEST, version=VERSION,
+                 prerelease=False):
         self.expected = expected
         self.release_tag = f"v{version}-{SHA[:8]}"
         self.release = None if draft is None else {
             "id": 77, "tag_name": self.release_tag, "target_commitish": SHA, "draft": draft,
-            "prerelease": False, "name": "Keep this title", "body": "Keep these notes",
+            "prerelease": prerelease, "name": "Keep this title", "body": "Keep these notes",
         }
-        self.latest = (copy.deepcopy(self.release) if latest is _AUTO_LATEST and draft is False
+        self.latest = (copy.deepcopy(self.release) if latest is _AUTO_LATEST and draft is False and not prerelease
                        else None if latest is _AUTO_LATEST else copy.deepcopy(latest))
         self.tag = {"type": "commit", "sha": SHA} if draft is not None else None
         self.assets = copy.deepcopy(existing or [])
@@ -106,7 +107,8 @@ class FakeApi:
             self.release.update(payload)
             if payload.get("make_latest") == "true":
                 self.latest = copy.deepcopy(self.release)
-            elif self.latest is not None and self.latest.get("id") == self.release["id"]:
+            elif (self.latest is not None and self.latest.get("id") == self.release["id"]
+                  and payload.get("prerelease") is False):
                 self.latest = None
             return copy.deepcopy(self.release)
         raise AssertionError("Unexpected release API call: " + method + " " + path)
@@ -146,11 +148,11 @@ class ReleasePublicationTest(unittest.TestCase):
             raise self.validation_error
         return copy.deepcopy(self.validation_result)
 
-    def publish(self, api, make_latest=None):
+    def publish(self, api, make_latest=None, prerelease=False):
         return publisher.publish_release(
             api, REPOSITORY, SHA, VERSION, "verified notes", self.expected,
             expected_validation=(10, 1), validation_check=self.validation,
-            make_latest=make_latest)
+            make_latest=make_latest, prerelease=prerelease)
 
     def prepare_automatic_metadata(self):
         apk = self.root / f"magpie-mobile-{AUTOMATIC_VERSION}.apk"
@@ -175,14 +177,15 @@ class ReleasePublicationTest(unittest.TestCase):
         })
         return FakeApi(self.expected, version=AUTOMATIC_VERSION, **options)
 
-    def publish_automatically(self, api, make_latest=None):
+    def publish_automatically(self, api, make_latest=None, prerelease=False):
         guard = publisher.automatic_release_guard(
             api, REPOSITORY, SHA, AUTOMATIC_VERSION, self.expected,
-            base_branch=MAINTENANCE_BRANCH, candidate_branch=CANDIDATE_BRANCH, root=self.root)
+            base_branch=MAINTENANCE_BRANCH, candidate_branch=CANDIDATE_BRANCH,
+            prerelease=prerelease, root=self.root)
         return publisher.publish_release(
             api, REPOSITORY, SHA, AUTOMATIC_VERSION, "automatic notes", self.expected,
             expected_validation=(10, 1), validation_check=self.validation,
-            make_latest=make_latest, automatic_guard=guard)
+            make_latest=make_latest, automatic_guard=guard, prerelease=prerelease)
 
     def assert_no_mutation(self, api):
         self.assertTrue(all(method == "GET" for method, _, _ in api.calls))
@@ -202,6 +205,35 @@ class ReleasePublicationTest(unittest.TestCase):
         publication = next(index for index, (method, _, _) in enumerate(api.calls) if method == "PATCH")
         self.assertTrue(any(method == "GET" and "/assets?" in path
                             for method, path, _ in api.calls[last_upload + 1:publication]))
+
+    def test_prerelease_is_marked_before_and_after_publication_without_changing_latest(self):
+        latest = {"id": 88, "tag_name": "v9.9.9-stable", "draft": False, "prerelease": False}
+        api = FakeApi(self.expected, latest=latest)
+        self.assertEqual(TAG, self.publish(api, prerelease=True)[0])
+        self.assertFalse(api.release["draft"])
+        self.assertTrue(api.release["prerelease"])
+        self.assertEqual("false", api.release["make_latest"])
+        self.assertEqual(latest, api.latest)
+        create = next(payload for method, path, payload in api.calls
+                      if method == "POST" and path == BASE + "/releases")
+        publish = next(payload for method, path, payload in api.calls
+                       if method == "PATCH" and path == BASE + "/releases/77")
+        self.assertTrue(create["draft"] and create["prerelease"])
+        self.assertFalse(publish["draft"])
+        self.assertTrue(publish["prerelease"])
+        self.assertEqual("false", publish["make_latest"])
+
+    def test_prerelease_does_not_require_an_existing_latest(self):
+        api = FakeApi(self.expected, latest=None)
+        self.publish(api, prerelease=True)
+        self.assertTrue(api.release["prerelease"])
+        self.assertIsNone(api.latest)
+
+    def test_prerelease_rejects_latest_override_before_mutation(self):
+        api = FakeApi(self.expected)
+        with self.assertRaisesRegex(publisher.PublicationError, "cannot be made Latest"):
+            self.publish(api, make_latest=True, prerelease=True)
+        self.assert_no_mutation(api)
 
     def test_final_validation_runs_after_uploads_and_immediately_before_publication(self):
         api = FakeApi(self.expected)
@@ -260,6 +292,20 @@ class ReleasePublicationTest(unittest.TestCase):
         })
         with self.assertRaisesRegex(publisher.PublicationError, "Latest changed"):
             self.publish(api)
+        self.assertTrue(api.release["draft"])
+        self.assert_not_published(api)
+
+    def test_prerelease_latest_change_during_final_validation_keeps_candidate_draft(self):
+        latest = {"id": 88, "tag_name": "v0.1.0-stable", "draft": False, "prerelease": False}
+        api = FakeApi(self.expected, latest=latest)
+
+        def change_latest():
+            api.latest = {"id": 89, "tag_name": "v0.1.1-stable", "draft": False, "prerelease": False}
+            return {"run_id": 10, "attempt": 1}
+
+        with patch.object(self, "validation", side_effect=change_latest):
+            with self.assertRaisesRegex(publisher.PublicationError, "Latest release"):
+                self.publish(api, prerelease=True)
         self.assertTrue(api.release["draft"])
         self.assert_not_published(api)
 
@@ -348,6 +394,26 @@ class ReleasePublicationTest(unittest.TestCase):
                 with self.assertRaises(publisher.PublicationError):
                     self.publish(api)
                 self.assert_no_mutation(api)
+
+    def test_public_prerelease_idempotence_requires_matching_channel_and_preserved_latest(self):
+        latest = {"id": 88, "tag_name": "v1.2.3-stable", "draft": False, "prerelease": False}
+        api = FakeApi(self.expected, draft=False, existing=self.assets(), latest=latest, prerelease=True)
+        before = copy.deepcopy(api.release)
+        self.assertIn("left unchanged", self.publish(api, prerelease=True)[1])
+        self.assertEqual(before, api.release)
+        self.assertEqual(latest, api.latest)
+        self.assert_no_mutation(api)
+
+        mismatch = FakeApi(self.expected, draft=False, existing=self.assets(), latest=latest)
+        with self.assertRaisesRegex(publisher.PublicationError, "channel"):
+            self.publish(mismatch, prerelease=True)
+        self.assert_no_mutation(mismatch)
+
+    def test_draft_channel_must_match_requested_channel_before_changes(self):
+        api = FakeApi(self.expected, draft=True, existing=self.assets())
+        with self.assertRaisesRegex(publisher.PublicationError, "channel"):
+            self.publish(api, prerelease=True)
+        self.assert_no_mutation(api)
 
     def test_public_asset_missing_extra_wrong_name_size_digest_or_state_refuses_changes(self):
         for problem in ("missing", "extra", "name", "size", "digest", "state"):
@@ -506,6 +572,21 @@ class ReleasePublicationTest(unittest.TestCase):
                         self.publish_automatically(api, make_latest=make_latest)
                     self.assert_no_mutation(api)
 
+    def test_automatic_prerelease_skips_latest_version_order_but_keeps_version_code_gate(self):
+        self.prepare_automatic_metadata()
+        latest = {"id": 88, "tag_name": "v9.9.9-future-stable", "draft": False, "prerelease": False}
+        api = self.automatic_api(latest=latest)
+        self.publish_automatically(api, prerelease=True)
+        self.assertTrue(api.release["prerelease"])
+        self.assertEqual("false", api.release["make_latest"])
+        self.assertEqual(latest, api.latest)
+
+        api = self.automatic_api(latest=latest)
+        api.latest_build_info = "VersionCode: 82\n"
+        with self.assertRaisesRegex(publisher.PublicationError, "versionCode must be greater"):
+            self.publish_automatically(api, prerelease=True)
+        self.assert_no_mutation(api)
+
     def test_automatic_version_code_must_advance_latest_build_info(self):
         self.prepare_automatic_metadata()
         for previous_code in ("82", "83"):
@@ -597,6 +678,44 @@ class ReleasePublicationTest(unittest.TestCase):
                 else:
                     self.assertFalse(api.release["draft"])
 
+    def test_main_environment_selects_prerelease_without_promoting_latest(self):
+        self.prepare_automatic_metadata()
+        notes = self.root / "notes.md"
+        notes.write_text("release notes")
+        latest = {"id": 88, "tag_name": "v0.1.0-stable", "draft": False, "prerelease": False}
+        api = self.automatic_api(latest=latest)
+        environment = {
+            "GH_TOKEN": "synthetic-token", "GITHUB_REPOSITORY": REPOSITORY, "GITHUB_SHA": SHA,
+            "VALIDATION_RUN_ID": "10", "VALIDATION_ATTEMPT": "1", "PRE_RELEASE_RELEASE": "true",
+        }
+        with (patch.dict(publisher.os.environ, environment, clear=True),
+              patch.object(publisher.sys, "argv", [
+                  "publish-verified-release.py", "--version", AUTOMATIC_VERSION, "--notes-file", str(notes)]),
+              patch.object(publisher, "GitHubApi", return_value=api),
+              patch.object(publisher, "collect_assets", return_value=self.expected),
+              patch.object(publisher, "recheck_validation", return_value=(10, 1)),
+              patch.object(publisher.sys, "stdout"), patch.object(publisher.sys, "stderr")):
+            self.assertEqual(0, publisher.main())
+        self.assertTrue(api.release["prerelease"])
+        self.assertEqual(latest, api.latest)
+
+    def test_invalid_prerelease_environment_fails_before_mutation(self):
+        notes = self.root / "notes.md"
+        notes.write_text("release notes")
+        api = FakeApi(self.expected)
+        environment = {
+            "GH_TOKEN": "synthetic-token", "GITHUB_REPOSITORY": REPOSITORY, "GITHUB_SHA": SHA,
+            "VALIDATION_RUN_ID": "10", "VALIDATION_ATTEMPT": "1", "PRE_RELEASE_RELEASE": "yes",
+        }
+        with (patch.dict(publisher.os.environ, environment, clear=True),
+              patch.object(publisher.sys, "argv", [
+                  "publish-verified-release.py", "--version", VERSION, "--notes-file", str(notes)]),
+              patch.object(publisher, "GitHubApi", return_value=api),
+              patch.object(publisher, "collect_assets", return_value=self.expected),
+              patch.object(publisher.sys, "stdout"), patch.object(publisher.sys, "stderr")):
+            self.assertEqual(1, publisher.main())
+        self.assert_no_mutation(api)
+
     def test_manual_publication_keeps_its_existing_latest_and_metadata_behavior(self):
         self.prepare_automatic_metadata()
         api = self.automatic_api()
@@ -627,6 +746,16 @@ class ReleasePublicationTest(unittest.TestCase):
                 self.assertIn("left unchanged", self.publish_automatically(api)[1])
                 self.assertEqual(before, api.release)
                 self.assert_no_mutation(api)
+
+    def test_automatic_public_prerelease_recovery_preserves_stable_latest(self):
+        self.prepare_automatic_metadata()
+        latest = {"id": 88, "tag_name": "v9.9.9-stable", "draft": False, "prerelease": False}
+        api = self.automatic_api(draft=False, existing=self.assets(), latest=latest, prerelease=True)
+        before = copy.deepcopy(api.release)
+        self.assertIn("left unchanged", self.publish_automatically(api, prerelease=True)[1])
+        self.assertEqual(before, api.release)
+        self.assertEqual(latest, api.latest)
+        self.assert_no_mutation(api)
 
     def test_automatic_build_info_must_match_all_source_metadata(self):
         self.prepare_automatic_metadata()

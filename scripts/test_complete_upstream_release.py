@@ -60,12 +60,14 @@ class FakeApi:
         self.runs = {"validate.yml": [], "build.yml": []}
         self.calls, self.dispatches = [], []
         self.public = False
+        self.latest = {"id": 88, "tag_name": "v0.1.80-stable", "draft": False, "prerelease": False}
         self.jobs_change = None
         self.dispatch_change = None
         self.after_push = None
         self.hide_new_runs = False
         self.tag_sha = SHA
         self.release_body = ""
+        self.release_prerelease = True
         self.asset_bytes = self.payloads()
         self.release_assets = self.assets()
         self.archive_payloads = {
@@ -82,7 +84,9 @@ class FakeApi:
         info = (f"Package: cc.fplj.magpiemobile\nVersionName: {VERSION}\nVersionCode: 82\n"
                 f"CoreVersion: 0.1.7000-androidhost.4\nUpstreamTag: v0.1.7000\n"
                 f"UpstreamRevision: {UPSTREAM_REVISION}\nCommit: {SHA}\nSource: yetone/magpie\n"
-                f"Actions run: https://github.com/{REPOSITORY}/actions/runs/20\n"
+                f"Actions run: https://github.com/{REPOSITORY}/actions/runs/20/attempts/1\n"
+                "Publication: automatic upstream release after exact-commit Validation and maintained-branch promotion\n"
+                "ReleaseChannel: prerelease\n"
                 f"Validation: https://github.com/{REPOSITORY}/actions/runs/10/attempts/1\n"
                 "Validation attempt: 1 (regression and runtime-emulator completed successfully)\n")
         checksum = hashlib.sha256(APK_CONTENT).hexdigest() + "  " + apk + "\n"
@@ -106,11 +110,22 @@ class FakeApi:
             for name, payload in self.archive_payloads.items():
                 archive.writestr(name, payload)
         self.archive = content.getvalue()
-        self.artifacts = [{
-            "id": 99, "name": "signed-release-" + SHA, "expired": False,
+        signed = {
+            "id": 99, "name": f"signed-release-{SHA}-attempt-1", "expired": False,
             "digest": "sha256:" + hashlib.sha256(self.archive).hexdigest(),
             "workflow_run": {"id": 20, "head_sha": SHA},
-        }]
+        }
+        evidence_content = io.BytesIO()
+        with zipfile.ZipFile(evidence_content, "w") as evidence:
+            for name, payload in self.asset_bytes.items():
+                evidence.writestr(name, payload)
+        self.publication_archive = evidence_content.getvalue()
+        publication = {
+            "id": 100, "name": f"publication-evidence-{SHA}-attempt-1", "expired": False,
+            "digest": "sha256:" + hashlib.sha256(self.publication_archive).hexdigest(),
+            "workflow_run": {"id": 20, "head_sha": SHA},
+        }
+        self.artifacts = [signed, publication]
 
     def existing_public(self):
         self.public = True
@@ -124,10 +139,10 @@ class FakeApi:
         return self.asset_bytes[asset["name"]].decode("utf-8")
 
     def download(self, repository, artifact_id, destination, timeout):
-        if (repository, artifact_id) != (REPOSITORY, 99):
+        if repository != REPOSITORY or artifact_id not in (99, 100):
             raise AssertionError("Unexpected original artifact identity")
         self.calls.append(("DOWNLOAD", artifact_id, None))
-        destination.write_bytes(self.archive)
+        destination.write_bytes(self.archive if artifact_id == 99 else self.publication_archive)
         if self.after_download:
             self.after_download(self)
 
@@ -178,9 +193,12 @@ class FakeApi:
                 self.public = True
             return None
         if method == "GET" and path == BASE + "/releases/tags/" + TAG:
-            return ({"id": 77, "tag_name": TAG, "draft": False, "prerelease": False,
+            return ({"id": 77, "tag_name": TAG, "draft": False,
+                     "prerelease": self.release_prerelease,
                      "body": self.release_body}
                     if self.public else None)
+        if method == "GET" and path == BASE + "/releases/latest":
+            return copy.deepcopy(self.latest)
         if method == "GET" and path == BASE + "/git/ref/tags/" + TAG:
             return {"ref": "refs/tags/" + TAG, "object": {"type": "commit", "sha": self.tag_sha}}
         if method == "GET" and urlsplit(path).path == BASE + "/releases/77/assets":
@@ -236,7 +254,10 @@ class UpstreamReleaseCompletionTests(unittest.TestCase):
         build = self.api.dispatches[1][1]
         self.assertEqual(CANDIDATE, build["ref"])
         self.assertEqual({"publish_release": "true", "latest_mode": "auto",
+                          "prerelease_release": "true",
                           "upstream_auto_release": "true", "upstream_base_branch": BASE_BRANCH}, build["inputs"])
+        self.assertEqual({"id": 88, "tag_name": "v0.1.80-stable", "draft": False, "prerelease": False},
+                         self.api.latest)
         pushed = next(index for index, call in enumerate(self.api.calls) if call[0] == "PUSH")
         validated = [index for index, call in enumerate(self.api.calls)
                      if call[0] == "GET" and "/attempts/1/jobs" in call[1]]
@@ -347,6 +368,14 @@ class UpstreamReleaseCompletionTests(unittest.TestCase):
         self.assertEqual(SHA, self.api.refs[BASE_BRANCH])
         self.assertEqual([], self.api.dispatches)
         self.assertFalse(any(method in ("POST", "PATCH", "DELETE") for method, _, _ in self.api.calls))
+        self.assertEqual("v0.1.80-stable", self.api.latest["tag_name"])
+
+    def test_existing_stable_release_is_not_accepted_as_upstream_prerelease(self):
+        self.api.existing_public()
+        self.api.release_prerelease = False
+        with self.assertRaisesRegex(completion.CompletionError, "invalid identity or state"):
+            self.complete()
+        self.assertEqual([], self.api.dispatches)
 
     def test_existing_public_release_and_advanced_base_is_read_only(self):
         self.api.existing_public()
@@ -499,9 +528,12 @@ class UpstreamReleaseCompletionTests(unittest.TestCase):
             (f"UpstreamRevision: {UPSTREAM_REVISION}", f"UpstreamRevision: {BASE_SHA}"),
             ("CoreVersion: 0.1.7000-androidhost.4", "CoreVersion: 0.1.7001-androidhost.4"),
             ("Package: cc.fplj.magpiemobile", "Package: another.package"),
-            ("actions/runs/20\n", "actions/runs/21\n"),
+            ("actions/runs/20/attempts/1", "actions/runs/21/attempts/1"),
+            ("actions/runs/20/attempts/1", "actions/runs/20/attempts/2"),
             ("actions/runs/10/attempts/1", "actions/runs/10/attempts/2"),
             ("Validation attempt: 1", "Validation attempt: 2"),
+            ("ReleaseChannel: prerelease", "ReleaseChannel: stable"),
+            ("Publication: automatic upstream release", "Publication: manual release"),
         )
         for before, after in replacements:
             with self.subTest(field=before):
@@ -509,6 +541,34 @@ class UpstreamReleaseCompletionTests(unittest.TestCase):
                 self.api.existing_public()
                 content = self.api.asset_bytes["build-info.txt"].replace(before.encode(), after.encode())
                 self.api.replace_public("build-info.txt", content)
+                self.assert_public_rejected()
+
+    def test_public_build_info_must_match_exact_publication_evidence_bytes(self):
+        self.api.existing_public()
+        content = self.api.asset_bytes["build-info.txt"] + b"Additional: changed after publication\n"
+        self.api.replace_public("build-info.txt", content)
+        self.assert_public_rejected()
+
+    def test_publication_evidence_requires_exact_selected_attempt_and_artifact_provenance(self):
+        for failure in ("missing", "expired", "duplicate", "attempt", "foreign-run", "foreign-sha", "digest"):
+            with self.subTest(failure=failure):
+                self.setUp()
+                self.api.existing_public()
+                evidence = self.api.artifacts[1]
+                if failure == "missing":
+                    self.api.artifacts.pop()
+                elif failure == "expired":
+                    evidence["expired"] = True
+                elif failure == "duplicate":
+                    self.api.artifacts.append({**evidence, "id": 101})
+                elif failure == "attempt":
+                    evidence["name"] = f"publication-evidence-{SHA}-attempt-2"
+                elif failure == "foreign-run":
+                    evidence["workflow_run"]["id"] = 21
+                elif failure == "foreign-sha":
+                    evidence["workflow_run"]["head_sha"] = BASE_SHA
+                else:
+                    evidence["digest"] = "sha256:" + "0" * 64
                 self.assert_public_rejected()
 
     def test_replacing_apk_and_checksum_together_still_requires_original_signed_artifact(self):
@@ -525,7 +585,7 @@ class UpstreamReleaseCompletionTests(unittest.TestCase):
         self.assert_public_rejected()
 
     def test_missing_expired_duplicate_or_foreign_original_artifact_fails_closed(self):
-        for failure in ("missing", "expired", "duplicate", "foreign"):
+        for failure in ("missing", "expired", "duplicate", "foreign", "attempt"):
             with self.subTest(failure=failure):
                 self.setUp()
                 self.api.existing_public()
@@ -535,6 +595,8 @@ class UpstreamReleaseCompletionTests(unittest.TestCase):
                     self.api.artifacts[0]["expired"] = True
                 elif failure == "duplicate":
                     self.api.artifacts.append({**self.api.artifacts[0], "id": 100})
+                elif failure == "attempt":
+                    self.api.artifacts[0]["name"] = f"signed-release-{SHA}-attempt-2"
                 else:
                     self.api.artifacts[0]["workflow_run"]["head_sha"] = BASE_SHA
                 self.assert_public_rejected()
@@ -567,7 +629,7 @@ class UpstreamReleaseCompletionTests(unittest.TestCase):
                 self.assert_public_rejected()
 
     def test_public_release_changes_during_artifact_download_cannot_advance_base(self):
-        for failure in ("tag", "withdrawn", "asset"):
+        for failure in ("tag", "withdrawn", "asset", "channel", "latest"):
             with self.subTest(failure=failure):
                 self.setUp()
                 self.api.existing_public()
@@ -576,8 +638,12 @@ class UpstreamReleaseCompletionTests(unittest.TestCase):
                         api.tag_sha = BASE_SHA
                     elif failure == "withdrawn":
                         api.public = False
-                    else:
+                    elif failure == "asset":
                         api.release_assets[0]["id"] = 88
+                    elif failure == "channel":
+                        api.release_prerelease = False
+                    else:
+                        api.latest["tag_name"] = "v0.1.81-new-stable"
                 self.api.after_download = change
                 self.assert_public_rejected()
 

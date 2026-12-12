@@ -188,16 +188,20 @@ def automatic_source_metadata(root, sha, version, expected):
 
 
 def automatic_release_guard(api, repository, sha, version, expected, *,
-                            base_branch, candidate_branch, root=Path(".")):
+                            base_branch, candidate_branch, prerelease=False, root=Path(".")):
+    if type(prerelease) is not bool:
+        raise PublicationError("prerelease must be true or false")
+
     def check(latest, *, already_public=False):
         base = "/repos/" + repository
         version_code = automatic_source_metadata(Path(root), sha, version, expected)
         if not already_public:
             if latest is None:
                 raise PublicationError("Automatic publication requires an existing Latest release as its version baseline")
-            requested, previous = version_key(version), version_key(latest["tag_name"])
-            if requested is None or previous is None or requested <= previous:
-                raise PublicationError("Automatic release version must be strictly newer than Latest")
+            if not prerelease:
+                requested, previous = version_key(version), version_key(latest["tag_name"])
+                if requested is None or previous is None or requested <= previous:
+                    raise PublicationError("Automatic release version must be strictly newer than Latest")
             assets = [asset for asset in release_assets(api, base, object_id(latest))
                       if asset.get("name") == "build-info.txt"]
             if len(assets) != 1 or assets[0].get("state") != "uploaded":
@@ -258,6 +262,15 @@ def verify_latest_state(api, base, release_id, promote_latest):
         raise PublicationError("GitHub did not confirm the published release as Latest")
     if not promote_latest and is_latest:
         raise PublicationError("Release unexpectedly replaced Latest")
+
+
+def latest_identity(latest):
+    return None if latest is None else (object_id(latest), latest["tag_name"])
+
+
+def verify_latest_unchanged(api, base, before):
+    if latest_identity(current_latest(api, base)) != latest_identity(before):
+        raise PublicationError("Prerelease publication changed the current Latest release")
 
 
 def recheck_validation(api, repository, sha, expected):
@@ -345,13 +358,17 @@ def collect_assets(version, root=Path(".")):
 
 def publish_release(api, repository, sha, version, notes, expected, *,
                     expected_validation, validation_check=None, make_latest=None,
-                    automatic_guard=None):
+                    automatic_guard=None, prerelease=False):
     if (not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository) or
             not re.fullmatch(r"[0-9a-f]{40}", sha) or
             not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", version)):
         raise PublicationError("Release repository, commit or version is invalid")
     expected_validation = positive_validation_identity(expected_validation)
-    if automatic_guard is not None and make_latest is False:
+    if type(prerelease) is not bool:
+        raise PublicationError("prerelease must be true or false")
+    if prerelease and make_latest is True:
+        raise PublicationError("A prerelease cannot be made Latest")
+    if automatic_guard is not None and make_latest is False and not prerelease:
         raise PublicationError("Automatic publication cannot use --no-make-latest")
     apk = f"magpie-mobile-{version}.apk"
     if set(expected) != {apk, apk + ".sha256", "build-info.txt", "mobile-core-build-info.txt"}:
@@ -359,7 +376,7 @@ def publish_release(api, repository, sha, version, notes, expected, *,
     base, tag = "/repos/" + repository, f"v{version}-{sha[:8]}"
     title = f"Magpie-Mobile {version} ({sha[:8]})"
     latest_before = current_latest(api, base)
-    promote_latest = should_promote_latest(latest_before, version, tag, make_latest)
+    promote_latest = False if prerelease else should_promote_latest(latest_before, version, tag, make_latest)
 
     def final_validation_check():
         if validation_check is None:
@@ -387,13 +404,18 @@ def publish_release(api, repository, sha, version, notes, expected, *,
         if not release["draft"]:
             if not has_tag:
                 raise PublicationError("Published release tag is missing; refusing to alter the release")
-            if release.get("prerelease") is not False:
-                raise PublicationError("Published release is still marked as a prerelease")
+            if release.get("prerelease") is not prerelease:
+                raise PublicationError("Published release channel differs from the requested channel")
             verify_assets(release_assets(api, base, release_id), expected)
             final_validation_check()
-            verify_latest_state(api, base, release_id, promote_latest)
+            if prerelease:
+                verify_latest_unchanged(api, base, latest_before)
+            else:
+                verify_latest_state(api, base, release_id, promote_latest)
             latest_outcome = "Latest" if promote_latest else "current Latest preserved"
             return tag, f"already public; assets and {latest_outcome} verified, release left unchanged"
+        if release.get("prerelease") is not prerelease:
+            raise PublicationError("Draft release channel differs from the requested channel")
         if not has_tag and release.get("target_commitish") != sha:
             raise PublicationError("Existing draft targets a different commit")
     if not has_tag:
@@ -405,14 +427,14 @@ def publish_release(api, repository, sha, version, notes, expected, *,
     if release is None:
         release = api.request("POST", base + "/releases", {
             "tag_name": tag, "target_commitish": sha, "name": title, "body": notes,
-            "draft": True, "prerelease": False, "make_latest": "false",
+            "draft": True, "prerelease": prerelease, "make_latest": "false",
         })
     release_id = object_id(release)
 
     def require_draft():
         current = api.request("GET", base + f"/releases/{release_id}")
         if (current.get("draft") is not True or current.get("tag_name") != tag or
-                object_id(current) != release_id):
+                current.get("prerelease") is not prerelease or object_id(current) != release_id):
             raise PublicationError("Release is no longer the expected draft; refusing to modify it")
 
     require_draft()
@@ -441,14 +463,19 @@ def publish_release(api, repository, sha, version, notes, expected, *,
     # This is deliberately the last check after the potentially long attachment
     # upload and before the public PATCH. A newer or changed Validation blocks.
     final_validation_check()
+    if prerelease:
+        verify_latest_unchanged(api, base, latest_before)
     published = api.request("PATCH", base + f"/releases/{release_id}", {
-        "name": title, "body": notes, "draft": False, "prerelease": False,
+        "name": title, "body": notes, "draft": False, "prerelease": prerelease,
         "make_latest": "true" if promote_latest else "false",
     })
     if (object_id(published) != release_id or published.get("tag_name") != tag or
-            published.get("draft") is not False or published.get("prerelease") is not False):
+            published.get("draft") is not False or published.get("prerelease") is not prerelease):
         raise PublicationError("GitHub API did not confirm the requested public release state")
-    verify_latest_state(api, base, release_id, promote_latest)
+    if prerelease:
+        verify_latest_unchanged(api, base, latest_before)
+    else:
+        verify_latest_state(api, base, release_id, promote_latest)
     outcome = "published Latest" if promote_latest else "published without replacing Latest"
     return tag, outcome + " after verifying all four assets"
 
@@ -463,6 +490,10 @@ def main():
     latest = parser.add_mutually_exclusive_group()
     latest.add_argument("--make-latest", dest="make_latest", action="store_const", const=True)
     latest.add_argument("--no-make-latest", dest="make_latest", action="store_const", const=False)
+    channel = parser.add_mutually_exclusive_group()
+    channel.add_argument("--prerelease", dest="prerelease", action="store_true")
+    channel.add_argument("--no-prerelease", dest="prerelease", action="store_false")
+    parser.set_defaults(prerelease=None)
     args = parser.parse_args()
     try:
         token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
@@ -474,6 +505,10 @@ def main():
         automatic_mode = os.environ.get("UPSTREAM_AUTO_RELEASE", "false")
         if automatic_mode not in ("true", "false"):
             raise PublicationError("UPSTREAM_AUTO_RELEASE must be true or false")
+        prerelease_mode = os.environ.get("PRE_RELEASE_RELEASE", "false")
+        if prerelease_mode not in ("true", "false"):
+            raise PublicationError("PRE_RELEASE_RELEASE must be true or false")
+        prerelease = prerelease_mode == "true" if args.prerelease is None else args.prerelease
         if args.validation_run_id is not None or args.validation_attempt is not None:
             try:
                 expected_validation = (int(args.validation_run_id), int(args.validation_attempt))
@@ -487,11 +522,11 @@ def main():
             automatic_guard = automatic_release_guard(
                 api, repository, sha, args.version, expected,
                 base_branch=os.environ.get("UPSTREAM_BASE_BRANCH", ""),
-                candidate_branch=os.environ.get("GITHUB_REF_NAME", ""))
+                candidate_branch=os.environ.get("GITHUB_REF_NAME", ""), prerelease=prerelease)
         tag, outcome = publish_release(
             api, repository, sha, args.version, args.notes_file.read_text(), expected,
             expected_validation=expected_validation, make_latest=args.make_latest,
-            automatic_guard=automatic_guard)
+            automatic_guard=automatic_guard, prerelease=prerelease)
         print(f"PASS: {outcome}: {tag}")
         return 0
     except PublicationError as error:

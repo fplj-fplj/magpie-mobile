@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import re
 import sys
+import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -21,10 +22,15 @@ REQUIRED_JOBS = ("regression", "runtime-emulator")
 TRUSTED_EVENTS = {"push", "workflow_dispatch"}
 PAGE_SIZE = 100
 MAX_RESULTS = 1000  # GitHub caps filtered workflow-run searches at 1,000.
+POLL_SECONDS = 15
 
 
 class ValidationError(Exception):
     """A fixed, credential-free reason publication must stop."""
+
+
+class ValidationPending(ValidationError):
+    """The latest exact-commit Validation attempt is not ready yet."""
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -120,11 +126,17 @@ def check_run_identity(run, repository, sha, workflow_id):
 
 def latest_run(api, base, repository, sha, workflow_id):
     candidates = []
-    # The Actions workflow-runs endpoint has intermittently returned an empty
-    # list for head_sha even when the exact run is present. Read the bounded
-    # recent run history and filter the full commit SHA locally instead of
-    # letting that server-side filter incorrectly block a verified release.
-    for run in all_pages(api, base + "/actions/workflows/validate.yml/runs", "workflow_runs"):
+    path = base + "/actions/workflows/validate.yml/runs"
+    runs = all_pages(api, path, "workflow_runs", {"head_sha": sha})
+    if not runs:
+        # The Actions endpoint can intermittently return an empty exact-SHA
+        # search. Use the recent page only when the entire run history fits;
+        # otherwise its omitted pages could contain a rerun with a newer attempt.
+        payload = api.get(path, {"per_page": PAGE_SIZE, "page": 1})
+        runs = workflow_run_page(payload)
+        if payload["total_count"] != len(runs):
+            raise ValidationPending("Exact-commit Validation search returned no complete result")
+    for run in runs:
         # A PR run (including one with an identical workflow name/SHA) is not a
         # trusted push/manual verification of the release repository.
         if (run.get("event") not in TRUSTED_EVENTS or
@@ -149,15 +161,34 @@ def latest_run(api, base, repository, sha, workflow_id):
             raise ValidationError("Validation run timestamp is missing or invalid") from None
         candidates.append((started, run["run_attempt"], run["id"], run))
     if not candidates:
-        raise ValidationError("No trusted Validation run exists for this exact commit")
+        raise ValidationPending("No trusted Validation run exists for this exact commit yet")
     # Never search for a successful run: a newer failed/pending run must win.
     # The most recently started attempt wins, even when it belongs to an older
     # run record. Attempt and run id make equal timestamps deterministic.
     return max(candidates, key=lambda entry: entry[:3])[3]
 
 
+def workflow_run_page(payload):
+    total = payload.get("total_count")
+    records = payload.get("workflow_runs")
+    if (type(total) is not int or total < 0 or not isinstance(records, list)
+            or len(records) > PAGE_SIZE or len(records) > total):
+        raise ValidationError("GitHub API returned an invalid Validation run page")
+    ids = set()
+    for record in records:
+        if not isinstance(record, dict):
+            raise ValidationError("GitHub API returned an invalid Validation run record")
+        record_id = positive_integer(record.get("id"), "Validation run id")
+        if record_id in ids:
+            raise ValidationError("GitHub API repeated a Validation run on one page")
+        ids.add(record_id)
+    return records
+
+
 def require_success(run):
-    if run.get("status") != "completed" or run.get("conclusion") != "success":
+    if run.get("status") != "completed":
+        raise ValidationPending("The latest Validation run attempt has not completed yet")
+    if run.get("conclusion") != "success":
         raise ValidationError("The latest Validation run attempt has not completed successfully")
 
 
@@ -189,25 +220,46 @@ def verify_validation(api, repository, sha):
         matches = [job for job in jobs if job.get("name") == name]
         if len(matches) != 1:
             raise ValidationError(f"Required Validation job {name} is missing or duplicated")
-        if matches[0].get("status") != "completed" or matches[0].get("conclusion") != "success":
+        if matches[0].get("status") != "completed":
+            raise ValidationPending(f"Required Validation job {name} has not completed yet")
+        if matches[0].get("conclusion") != "success":
             raise ValidationError(f"Required Validation job {name} did not complete successfully")
     # Re-list after job pagination so a new run/rerun cannot silently replace
     # the verification we just inspected. A changing state fails closed.
     latest = latest_run(api, base, repository, sha, workflow_id)
     if (latest["id"], latest["run_attempt"]) != (run["id"], attempt):
-        raise ValidationError("Validation run/attempt changed during the publication check")
+        raise ValidationPending("Validation run/attempt changed during the publication check")
     require_success(latest)
     return {"run_id": run["id"], "attempt": attempt,
             "url": f"https://github.com/{repository}/actions/runs/{run['id']}/attempts/{attempt}"}
 
 
+def wait_for_validation(api, repository, sha, wait_seconds=0, *, clock=time.monotonic, sleep=time.sleep):
+    if type(wait_seconds) is not int or wait_seconds < 0:
+        raise ValidationError("Validation wait duration must be a nonnegative integer")
+    deadline = clock() + wait_seconds
+    while True:
+        try:
+            return verify_validation(api, repository, sha)
+        except ValidationPending:
+            remaining = deadline - clock()
+            if remaining <= 0:
+                raise ValidationError("Latest exact-commit Validation did not complete within the wait period") from None
+            sleep(min(POLL_SECONDS, remaining))
+
+
 def main():
+    import argparse
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--wait-seconds", type=int, default=0)
+    args = parser.parse_args()
     try:
         token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
         if not token:
             raise ValidationError("A GitHub token with actions:read is required")
-        result = verify_validation(GitHubApi(token), os.environ.get("GITHUB_REPOSITORY", ""),
-                                   os.environ.get("GITHUB_SHA", ""))
+        result = wait_for_validation(GitHubApi(token), os.environ.get("GITHUB_REPOSITORY", ""),
+                                     os.environ.get("GITHUB_SHA", ""), args.wait_seconds)
         output = os.environ.get("GITHUB_OUTPUT")
         if output:
             with Path(output).open("a", encoding="utf-8") as stream:

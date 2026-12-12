@@ -43,7 +43,8 @@ def job_record(name, job_id=1, run_id=10, attempt=1):
 
 
 class FakeApi:
-    def __init__(self, runs=None, detail=None, jobs=None, final_runs=None):
+    def __init__(self, runs=None, detail=None, jobs=None, final_runs=None,
+                 head_sha_empty=False, run_total=None):
         self.runs = copy.deepcopy(runs if runs is not None else [run_record()])
         selected = max(self.runs, key=lambda run: (run.get("run_started_at") or run["created_at"],
                                                    run["run_attempt"], run["id"]))
@@ -53,6 +54,8 @@ class FakeApi:
             job_record("runtime-emulator", 2, self.detail["id"], self.detail["run_attempt"]),
         ])
         self.final_runs = copy.deepcopy(final_runs)
+        self.head_sha_empty = head_sha_empty
+        self.run_total = run_total
         self.workflow = {"id": 41, "path": gate.WORKFLOW_PATH}
         self.calls = []
         self.listings = 0
@@ -63,11 +66,16 @@ class FakeApi:
             return copy.deepcopy(self.workflow)
         if path == RUNS_PATH:
             if "head_sha" in params:
-                raise AssertionError("GitHub head_sha search is unreliable; filter exact commits locally")
-            if params["page"] == 1:
                 self.listings += 1
+                source = self.final_runs if self.listings > 1 and self.final_runs is not None else self.runs
+                records = [] if self.head_sha_empty else [
+                    run for run in source if run.get("head_sha") == params["head_sha"]]
+                return self.page(records, "workflow_runs", params,
+                                 total=len(records))
+            self.listings += 1
             records = self.final_runs if self.listings > 1 and self.final_runs is not None else self.runs
-            return self.page(records, "workflow_runs", params)
+            return self.page(records, "workflow_runs", params,
+                             total=self.run_total if self.run_total is not None else len(records))
         if path == BASE + f"/actions/runs/{self.detail['id']}":
             return copy.deepcopy(self.detail)
         if path == BASE + f"/actions/runs/{self.detail['id']}/attempts/{self.detail['run_attempt']}/jobs":
@@ -75,9 +83,22 @@ class FakeApi:
         raise AssertionError("Unexpected API request: " + path)
 
     @staticmethod
-    def page(records, key, params):
+    def page(records, key, params, total=None):
         start = (params["page"] - 1) * params["per_page"]
-        return {"total_count": len(records), key: copy.deepcopy(records[start:start + params["per_page"]])}
+        return {"total_count": len(records) if total is None else total,
+                key: copy.deepcopy(records[start:start + params["per_page"]])}
+
+
+class FakeClock:
+    def __init__(self):
+        self.now, self.pauses = 0, []
+
+    def clock(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.pauses.append(seconds)
+        self.now += seconds
 
 
 class ReleaseValidationTest(unittest.TestCase):
@@ -87,6 +108,23 @@ class ReleaseValidationTest(unittest.TestCase):
     def blocked(self, api):
         with self.assertRaises(gate.ValidationError):
             self.verify(api)
+
+    def test_release_workflow_defaults_to_prerelease_but_blocks_main_publication(self):
+        workflow = Path(__file__).parents[1].joinpath(".github/workflows/build.yml").read_text()
+        inputs = workflow.split("  workflow_dispatch:", 1)[1].split("concurrency:", 1)[0]
+        build = workflow.split("jobs:\n", 1)[1].split("  publish:\n", 1)[0]
+        publish = workflow.split("  publish:\n", 1)[1].split("    steps:\n", 1)[0]
+        trusted_refs = "github.ref_name == 'rikkahub-provider-layout' || startsWith(github.ref_name, 'automation/upstream-')"
+        self.assertIn(trusted_refs, build)
+        self.assertIn(trusted_refs, publish)
+        self.assertIn("publish_release:", inputs)
+        self.assertIn("default: true", inputs.split("publish_release:", 1)[1].split("prerelease_release:", 1)[0])
+        self.assertIn("prerelease_release:", inputs)
+        self.assertIn("default: true", inputs.split("prerelease_release:", 1)[1].split("latest_mode:", 1)[0])
+        self.assertIn("--wait-seconds 5400", publish)
+        self.assertEqual(2, workflow.count("name: signed-release-${{ github.sha }}-attempt-${{ github.run_attempt }}"))
+        self.assertIn("name: publication-evidence-${{ github.sha }}-attempt-${{ github.run_attempt }}", workflow)
+        self.assertIn('if [[ "$PRE_RELEASE_RELEASE" != \'true\' ]]; then', workflow)
 
     def test_exact_commit_and_both_required_jobs_succeed(self):
         optional = job_record("runtime-arm64-capabilities", 3)
@@ -104,11 +142,21 @@ class ReleaseValidationTest(unittest.TestCase):
     def test_unfiltered_run_listing_selects_exact_sha_locally(self):
         other = run_record(9)
         other["head_sha"] = "b" * 40
-        api = FakeApi(runs=[other, run_record()])
+        api = FakeApi(runs=[other, run_record()], head_sha_empty=True)
         self.verify(api)
         run_requests = [params for path, params in api.calls if path == RUNS_PATH]
-        self.assertTrue(run_requests)
-        self.assertNotIn("head_sha", run_requests[0])
+        self.assertEqual(SHA, run_requests[0]["head_sha"])
+        self.assertNotIn("head_sha", run_requests[1])
+
+    def test_recent_validation_run_is_found_when_repository_history_exceeds_limit(self):
+        api = FakeApi(run_total=1001)
+        self.verify(api)
+        run_requests = [params for path, params in api.calls if path == RUNS_PATH]
+        self.assertEqual(2, len(run_requests))
+        self.assertEqual(SHA, run_requests[0]["head_sha"])
+
+    def test_incomplete_recent_fallback_cannot_supply_a_validation_attempt(self):
+        self.blocked(FakeApi(head_sha_empty=True, run_total=101))
 
     def test_wrong_commit_workflow_id_or_path_cannot_publish(self):
         for key, wrong in (("head_sha", "b" * 40), ("workflow_id", 999),
@@ -151,6 +199,35 @@ class ReleaseValidationTest(unittest.TestCase):
                 latest = run_record(11, status=status, conclusion=conclusion)
                 # Deliberately put the older success last to catch order assumptions.
                 self.blocked(FakeApi(runs=[latest, run_record()]))
+
+    def test_wait_retries_pending_latest_attempt_but_returns_its_eventual_success(self):
+        clock = FakeClock()
+        result = {"run_id": 11, "attempt": 2, "url": "verified"}
+        with patch.object(gate, "verify_validation", side_effect=[
+                gate.ValidationPending("not started"), gate.ValidationPending("still running"), result]) as verify:
+            self.assertEqual(result, gate.wait_for_validation(
+                object(), REPOSITORY, SHA, 40, clock=clock.clock, sleep=clock.sleep))
+        self.assertEqual([15, 15], clock.pauses)
+        self.assertEqual(3, verify.call_count)
+
+    def test_wait_stops_on_failed_latest_attempt_and_times_out_pending_runs(self):
+        clock = FakeClock()
+        with patch.object(gate, "verify_validation", side_effect=gate.ValidationError("failed")) as verify:
+            with self.assertRaisesRegex(gate.ValidationError, "failed"):
+                gate.wait_for_validation(object(), REPOSITORY, SHA, 40, clock=clock.clock, sleep=clock.sleep)
+        self.assertEqual([], clock.pauses)
+        verify.assert_called_once()
+
+        clock = FakeClock()
+        with patch.object(gate, "verify_validation", side_effect=gate.ValidationPending("not ready")):
+            with self.assertRaisesRegex(gate.ValidationError, "did not complete within"):
+                gate.wait_for_validation(object(), REPOSITORY, SHA, 20, clock=clock.clock, sleep=clock.sleep)
+        self.assertEqual([15, 5], clock.pauses)
+
+    def test_wait_duration_must_be_nonnegative_integer(self):
+        for value in (-1, True, 1.5):
+            with self.subTest(value=value), self.assertRaises(gate.ValidationError):
+                gate.wait_for_validation(object(), REPOSITORY, SHA, value)
 
     def test_rerun_of_older_created_run_becomes_latest_by_attempt_start_time(self):
         older_rerun = run_record(10, attempt=2, conclusion="failure")

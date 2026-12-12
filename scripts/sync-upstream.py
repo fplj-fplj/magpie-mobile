@@ -400,15 +400,38 @@ def merge_android_backup_export_fields(ours: str, theirs: str) -> str | None:
 
 
 def merge_android_backup_export_handler(ours: str, theirs: str) -> str | None:
-    upstream = (
-        'const r = await api("backup/export", { pass: p1.value, keys: keys.checked, '
-        'library: lib.checked, memory: mem.checked, usage: use.checked, signIns: si.checked, '
-        'agentFiles: af.checked });'
-    )
-    if ours.strip() == upstream:
+    def known_upstream_export(text: str) -> bool:
+        match = re.fullmatch(
+            r'const r = await api\("backup/export", \{ (.+) \}\);',
+            text.strip(),
+        )
+        if match is None:
+            return False
+        fields = [field.strip() for field in match.group(1).split(",")]
+        expected = [
+            "pass: p1.value",
+            "keys: keys.checked",
+            "library: lib.checked",
+            "memory: mem.checked",
+            "usage: use.checked",
+            "signIns: si.checked",
+        ]
+        with_library_parts = (
+            expected[:3] + ["skills: sk.checked", "mcp: mcp.checked"] + expected[3:]
+        )
+        return fields in (
+            expected + ["agentFiles: af.checked"],
+            expected + ["moveSignIns: si.checked && mv.checked", "agentFiles: af.checked"],
+            with_library_parts + ["agentFiles: af.checked"],
+            with_library_parts + ["moveSignIns: si.checked && mv.checked", "agentFiles: af.checked"],
+        )
+
+    if known_upstream_export(ours):
         host = theirs
-    elif theirs.strip() == upstream:
+        upstream = ours
+    elif known_upstream_export(theirs):
         host = ours
+        upstream = theirs
     else:
         return None
 
@@ -420,23 +443,60 @@ def merge_android_backup_export_handler(ours: str, theirs: str) -> str | None:
     if not all(token in host for token in required_host):
         return None
 
-    # Match the existing request object only. Keep the Android download and
-    # desktop path handling byte for byte, regardless of block indentation.
-    body = re.match(
-        r"(?P<indent>[ \t]*)const body = \{\n"
-        r"(?P<field>[ \t]+)pass: p1\.value,\n"
-        r"(?P=field)keys: keys\.checked,\n"
-        r"(?P=field)library: lib\.checked,\n"
-        r"(?P=field)memory: mem\.checked,\n"
-        r"(?P=field)usage: use\.checked,\n"
-        r"(?P=field)signIns: si\.checked,\n"
+    body = re.search(
+        r"(?m)^(?P<indent>[ \t]*)const body = \{\n"
+        r"(?P<fields>(?:[ \t]+[^\n]+\n)+)"
         r"(?P=indent)\};\n",
         host,
     )
     if body is None:
         return None
-    insert_at = body.end() - len(body["indent"] + "};\n")
-    return host[:insert_at] + body["field"] + "agentFiles: af.checked,\n" + host[insert_at:]
+    fields = [line.strip().removesuffix(",") for line in body["fields"].splitlines()]
+    expected_body = [
+        "pass: p1.value",
+        "keys: keys.checked",
+        "library: lib.checked",
+        "skills: sk.checked",
+        "mcp: mcp.checked",
+        "memory: mem.checked",
+        "usage: use.checked",
+        "signIns: si.checked",
+        "agentFiles: af.checked",
+    ]
+    if fields != expected_body:
+        return None
+
+    if "moveSignIns: si.checked && mv.checked" in upstream:
+        fields.insert(
+            -1,
+            "moveSignIns: window.bootPrefs?.androidHost !== true && si.checked && mv.checked",
+        )
+    field_indent = re.search(r"(?m)^(?P<indent>[ \t]+)pass: p1\.value,?$", body["fields"])
+    if field_indent is None:
+        return None
+    updated_fields = "".join(field_indent["indent"] + field + ",\n" for field in fields)
+    return host[:body.start("fields")] + updated_fields + host[body.end("fields"):]
+
+
+def hide_android_signin_move_option(text: str) -> str | None:
+    if not any(
+        marker in text
+        for marker in (
+            "moveSignIns: si.checked && mv.checked",
+            "moveSignIns: window.bootPrefs?.androidHost !== true && si.checked && mv.checked",
+        )
+    ):
+        return text
+    upstream = "libraryParts(lib, { label: mvL, on: si })"
+    adapted = (
+        "libraryParts(lib, window.bootPrefs?.androidHost === true ? null : "
+        "{ label: mvL, on: si })"
+    )
+    if adapted in text:
+        return text
+    if text.count(upstream) != 1:
+        return None
+    return text.replace(upstream, adapted, 1)
 
 
 def merge_android_gateway_mode(ours: str, theirs: str) -> str | None:
@@ -605,6 +665,10 @@ def auto_resolve_conflict_file(root: Path, name: str) -> str | None:
         return merged if merged is not None else match.group(0)
 
     updated = CONFLICT_BLOCK.sub(resolve, text)
+    if name == "internal/gui/assets/syncfiles.js" and not CONFLICT_BLOCK.search(updated):
+        updated = hide_android_signin_move_option(updated)
+        if updated is None:
+            return None
     if name == "internal/gui/gatewaymode.go":
         updated = normalize_android_gateway_mode(updated)
     if updated == text:

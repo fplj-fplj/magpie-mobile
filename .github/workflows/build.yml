@@ -15,9 +15,14 @@ on:
   workflow_dispatch:
     inputs:
       publish_release:
-        description: Publish this verified signed APK as a GitHub Release
+        description: Publish this verified signed APK as a prerelease
         required: true
-        default: false
+        default: true
+        type: boolean
+      prerelease_release:
+        description: Publish the release as a prerelease without changing Latest
+        required: true
+        default: true
         type: boolean
       latest_mode:
         description: Latest behavior when publishing
@@ -45,6 +50,7 @@ concurrency:
 
 jobs:
   build:
+    if: github.ref_name == 'rikkahub-provider-layout' || startsWith(github.ref_name, 'automation/upstream-')
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
@@ -187,7 +193,7 @@ jobs:
       - name: Upload signed release bundle
         uses: actions/upload-artifact@v7
         with:
-          name: signed-release-${{ github.sha }}
+          name: signed-release-${{ github.sha }}-attempt-${{ github.run_attempt }}
           path: |
             app/build/outputs/apk/release/app-release.apk
             build-tmp/mobile-core.sha256
@@ -197,11 +203,12 @@ jobs:
 
   publish:
     needs: build
-    if: github.event_name == 'workflow_dispatch' && inputs.publish_release
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_release && (github.ref_name == 'rikkahub-provider-layout' || startsWith(github.ref_name, 'automation/upstream-'))
     concurrency:
       group: magpie-release-publication
       cancel-in-progress: false
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     permissions:
       contents: write
       actions: read
@@ -215,24 +222,25 @@ jobs:
       - name: Download the verified signed APK and evidence
         uses: actions/download-artifact@v8
         with:
-          name: signed-release-${{ github.sha }}
+          name: signed-release-${{ github.sha }}-attempt-${{ github.run_attempt }}
           path: release-artifacts
 
       - name: Require successful Validation for this exact commit
         id: validation
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/check-release-validation.py
+        run: python3 scripts/check-release-validation.py --wait-seconds 5400
 
-      - name: Publish the verified signed APK
+      - name: Prepare verified release evidence
+        id: publication
         env:
-          GH_TOKEN: ${{ github.token }}
           VALIDATION_URL: ${{ steps.validation.outputs.url }}
           VALIDATION_RUN_ID: ${{ steps.validation.outputs.run_id }}
           VALIDATION_ATTEMPT: ${{ steps.validation.outputs.attempt }}
-          LATEST_MODE: ${{ inputs.latest_mode }}
-          UPSTREAM_AUTO_RELEASE: ${{ inputs.upstream_auto_release }}
-          UPSTREAM_BASE_BRANCH: ${{ inputs.upstream_base_branch }}
+          LATEST_MODE: ${{ inputs.latest_mode || 'auto' }}
+          PRE_RELEASE_RELEASE: ${{ inputs.prerelease_release }}
+          UPSTREAM_AUTO_RELEASE: ${{ inputs.upstream_auto_release || 'false' }}
+          UPSTREAM_BASE_BRANCH: ${{ inputs.upstream_base_branch || '' }}
         run: |
           set -euo pipefail
           version_name=$(grep -E 'versionName\s*=\s*' app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/')
@@ -242,6 +250,13 @@ jobs:
           upstream_tag=$(python3 scripts/read-upstream-lock.py --get tag)
           upstream_revision=$(python3 scripts/read-upstream-lock.py --get revision)
           upstream_repository=$(python3 scripts/read-upstream-lock.py --get repository)
+          if [[ "$PRE_RELEASE_RELEASE" == 'true' ]]; then
+            release_channel=prerelease
+            release_latest_mode='preserve-current (prerelease)'
+          else
+            release_channel=stable
+            release_latest_mode="$LATEST_MODE"
+          fi
           test -n "$version_name" && test -n "$version_code" && test -n "$package_name"
           tag="v${version_name}-${GITHUB_SHA:0:8}"
           test "${tag##*-}" = "${GITHUB_SHA:0:8}"
@@ -253,10 +268,10 @@ jobs:
           else
             publication='manually approved via workflow_dispatch publish_release=true'
           fi
-          printf 'Package: %s\nVersionName: %s\nVersionCode: %s\nCoreVersion: %s\nUpstreamTag: %s\nUpstreamRevision: %s\nCommit: %s\nSource: %s\nActions run: %s/%s/actions/runs/%s\nPublication: %s\n' \
-            "$package_name" "$version_name" "$version_code" "$core_version" "$upstream_tag" "$upstream_revision" "$GITHUB_SHA" "$upstream_repository" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$publication" > build-info.txt
+          printf 'Package: %s\nVersionName: %s\nVersionCode: %s\nCoreVersion: %s\nUpstreamTag: %s\nUpstreamRevision: %s\nCommit: %s\nSource: %s\nActions run: %s/%s/actions/runs/%s/attempts/%s\nPublication: %s\nReleaseChannel: %s\n' \
+            "$package_name" "$version_name" "$version_code" "$core_version" "$upstream_tag" "$upstream_revision" "$GITHUB_SHA" "$upstream_repository" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$publication" "$release_channel" > build-info.txt
           printf 'Core: %s (nogui,androidhost; official plugins)\n' "$core_version" >> build-info.txt
-          printf 'Latest mode: %s\n' "$LATEST_MODE" >> build-info.txt
+          printf 'Latest mode: %s\n' "$release_latest_mode" >> build-info.txt
           cat release-artifacts/build-tmp/mobile-core.sha256 release-artifacts/build-tmp/apk-signature.txt >> build-info.txt
           printf 'Validation: %s\nValidation attempt: %s (regression and runtime-emulator completed successfully)\n' "$VALIDATION_URL" "$VALIDATION_ATTEMPT" >> build-info.txt
           notes_file="release-artifacts/release-notes.md"
@@ -265,14 +280,46 @@ jobs:
           else
             printf 'Magpie-Mobile 自动化发布 %s\n提交：%s\n' "$version_name" "$GITHUB_SHA" > "$notes_file"
           fi
-          printf '\n构建提交：`%s`\n\n签名与载荷校验通过；同提交最新 Validation 的 regression 与 runtime-emulator 均已完成并通过。\n\n发布方式：%s\n\n[构建流程](%s/%s/actions/runs/%s) · [同提交验证结果（具体 attempt）](%s)\n' "$GITHUB_SHA" "$publication" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$VALIDATION_URL" >> "$notes_file"
+          printf '\n构建提交：`%s`\n\n签名与载荷校验通过；同提交最新 Validation 的 regression 与 runtime-emulator 均已完成并通过。\n\n发布方式：%s\n\n[构建流程](%s/%s/actions/runs/%s/attempts/%s) · [同提交验证结果（具体 attempt）](%s)\n' "$GITHUB_SHA" "$publication" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$VALIDATION_URL" >> "$notes_file"
+          mkdir -p publication-evidence
+          cp "$apk_name" "${apk_name}.sha256" build-info.txt \
+            release-artifacts/build-tmp/mobile-core-build-info.txt publication-evidence/
+          printf 'version_name=%s\nnotes_file=%s\ntag=%s\n' "$version_name" "$notes_file" "$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Upload exact publication evidence
+        uses: actions/upload-artifact@v7
+        with:
+          name: publication-evidence-${{ github.sha }}-attempt-${{ github.run_attempt }}
+          path: publication-evidence/*
+          if-no-files-found: error
+
+      - name: Publish the verified signed APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VALIDATION_URL: ${{ steps.validation.outputs.url }}
+          VALIDATION_RUN_ID: ${{ steps.validation.outputs.run_id }}
+          VALIDATION_ATTEMPT: ${{ steps.validation.outputs.attempt }}
+          LATEST_MODE: ${{ inputs.latest_mode || 'auto' }}
+          PRE_RELEASE_RELEASE: ${{ inputs.prerelease_release }}
+          UPSTREAM_AUTO_RELEASE: ${{ inputs.upstream_auto_release || 'false' }}
+          UPSTREAM_BASE_BRANCH: ${{ inputs.upstream_base_branch || '' }}
+          RELEASE_VERSION: ${{ steps.publication.outputs.version_name }}
+          RELEASE_NOTES_FILE: ${{ steps.publication.outputs.notes_file }}
+          RELEASE_TAG: ${{ steps.publication.outputs.tag }}
+        run: |
+          set -euo pipefail
           latest_args=()
-          case "$LATEST_MODE" in
-            auto) ;;
-            latest) latest_args+=(--make-latest) ;;
-            keep-current) latest_args+=(--no-make-latest) ;;
-            *) printf 'Unsupported latest_mode: %s\n' "$LATEST_MODE" >&2; exit 1 ;;
-          esac
-          python3 scripts/publish-verified-release.py --version "$version_name" --notes-file "$notes_file" \
+          if [[ "$PRE_RELEASE_RELEASE" != 'true' ]]; then
+            case "$LATEST_MODE" in
+              auto) ;;
+              latest) latest_args+=(--make-latest) ;;
+              keep-current) latest_args+=(--no-make-latest) ;;
+              *) printf 'Unsupported latest_mode: %s\n' "$LATEST_MODE" >&2; exit 1 ;;
+            esac
+          fi
+          python3 scripts/publish-verified-release.py --version "$RELEASE_VERSION" \
+            --notes-file "$RELEASE_NOTES_FILE" \
             "${latest_args[@]}"
-          printf '发布附件已核对 [%s](%s/%s/releases/tag/%s)\n' "$apk_name" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$tag" >> "$GITHUB_STEP_SUMMARY"
+          printf '发布附件已核对 [magpie-mobile-%s.apk](%s/%s/releases/tag/%s)\n' \
+            "$RELEASE_VERSION" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" \
+            "$RELEASE_TAG" >> "$GITHUB_STEP_SUMMARY"

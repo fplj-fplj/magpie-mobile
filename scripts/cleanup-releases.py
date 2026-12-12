@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Delete explicitly unprotected GitHub Release objects without deleting Git tags."""
+"""Delete unprotected GitHub Release objects without deleting Git tags."""
 import argparse
+from datetime import datetime, timezone
 import json
 import os
 import re
@@ -133,15 +134,61 @@ def cleanup_plan(releases, latest, keep_tags):
     return protected, to_delete
 
 
-def cleanup_releases(api, repository, keep_tags, *, apply=False, confirmation=None, output=print):
-    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository or ""):
-        raise CleanupError("Repository must be OWNER/NAME")
-    if apply and confirmation != CONFIRMATION:
-        raise CleanupError(f'--apply requires --confirm "{CONFIRMATION}"')
-    if not apply and confirmation is not None:
-        raise CleanupError("--confirm is only valid with --apply")
+def published_at(record):
+    value = record.get("published_at") if isinstance(record, dict) else None
+    if not isinstance(value, str) or not value:
+        raise CleanupError("GitHub API returned a published Release without published_at")
+    try:
+        timestamp = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        raise CleanupError("GitHub API returned an invalid Release published_at") from None
+    if timestamp.tzinfo is None:
+        raise CleanupError("GitHub API returned an invalid Release published_at")
+    return timestamp.astimezone(timezone.utc)
 
-    base = "/repos/" + repository
+
+def cleanup_newest_plan(releases, latest, keep_newest):
+    if type(keep_newest) is not int or keep_newest <= 0:
+        raise CleanupError("--keep-newest must be a positive integer")
+
+    by_tag = {}
+    for release in releases:
+        tag = valid_tag(release)
+        if tag in by_tag:
+            raise CleanupError("Duplicate Release tag returned by GitHub: " + tag)
+        by_tag[tag] = release
+
+    latest_tag = valid_tag(latest)
+    latest_id = object_id(latest)
+    listed_latest = by_tag.get(latest_tag)
+    if listed_latest is None or object_id(listed_latest) != latest_id:
+        raise CleanupError("Current Latest is not present in the Release listing")
+
+    published_at(latest)
+    by_tag[latest_tag] = latest
+
+    drafts = [release for release in by_tag.values() if release.get("draft") is True]
+    undated = [release for release in by_tag.values()
+               if release.get("draft") is False and not release.get("published_at")]
+    dated = [release for release in by_tag.values()
+             if release.get("draft") is False and release.get("published_at")]
+    timestamped = [(published_at(release), object_id(release), release) for release in dated]
+    timestamped.sort(key=lambda item: (item[0], item[1]), reverse=True)
+
+    selected = [item[2] for item in timestamped[:keep_newest]]
+    if not any(object_id(release) == latest_id for release in selected):
+        selected.append(latest)
+    selected.sort(key=lambda release: (published_at(release), object_id(release)), reverse=True)
+
+    protected_ids = {object_id(release) for release in drafts + undated + selected}
+    to_delete = [release for _, _, release in timestamped
+                 if object_id(release) not in protected_ids]
+    to_delete.sort(key=lambda release: object_id(release))
+    protected = drafts + undated + selected
+    return protected, to_delete
+
+
+def release_snapshot(api, base):
     latest = current_latest(api, base)
     releases = all_releases(api, base)
     latest_id = object_id(latest)
@@ -149,12 +196,41 @@ def cleanup_releases(api, repository, keep_tags, *, apply=False, confirmation=No
         latest_tag = valid_tag(latest)
         if any(valid_tag(release) == latest_tag for release in releases):
             raise CleanupError("Release listing has a different object for the current Latest tag")
-        # The paginated Release list can lag /releases/latest. Protect the
-        # canonical Latest object so harmless index lag does not block cleanup.
+        # The paginated Release list can lag /releases/latest; use its canonical object.
         releases.append(latest)
-    protected, to_delete = cleanup_plan(releases, latest, keep_tags)
+    return latest, releases
+
+
+def cleanup_releases(api, repository, keep_tags=None, *, keep_newest=None, apply=False,
+                     confirmation=None, output=print):
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository or ""):
+        raise CleanupError("Repository must be OWNER/NAME")
+    if keep_newest is not None:
+        if keep_tags is not None:
+            raise CleanupError("--keep-newest cannot be combined with --keep")
+        if type(keep_newest) is not int or keep_newest <= 0:
+            raise CleanupError("--keep-newest must be a positive integer")
+    elif keep_tags is None:
+        raise CleanupError("Either --keep or --keep-newest is required")
+    if apply and confirmation != CONFIRMATION:
+        raise CleanupError(f'--apply requires --confirm "{CONFIRMATION}"')
+    if not apply and confirmation is not None:
+        raise CleanupError("--confirm is only valid with --apply")
+
+    base = "/repos/" + repository
+    latest, releases = release_snapshot(api, base)
+    latest_id = object_id(latest)
+    if keep_newest is None:
+        protected, to_delete = cleanup_plan(releases, latest, keep_tags)
+    else:
+        protected, to_delete = cleanup_newest_plan(releases, latest, keep_newest)
     for release in protected:
-        output(f"KEEP   {valid_tag(release)} ({object_id(release)})")
+        if keep_newest is not None and release.get("draft") is True:
+            output(f"KEEP DRAFT {valid_tag(release)} ({object_id(release)})")
+        elif keep_newest is not None and not release.get("published_at"):
+            output(f"KEEP UNDATED {valid_tag(release)} ({object_id(release)})")
+        else:
+            output(f"KEEP   {valid_tag(release)} ({object_id(release)})")
     for release in to_delete:
         output(f"DELETE {valid_tag(release)} ({object_id(release)})")
     if not apply:
@@ -168,11 +244,33 @@ def cleanup_releases(api, repository, keep_tags, *, apply=False, confirmation=No
             raise CleanupError("Release changed while cleanup was running")
         if current.get("draft") is True:
             raise CleanupError("Refusing to delete a Release that changed into a draft")
-        latest_now = current_latest(api, base)
-        if valid_tag(latest_now) not in set(keep_tags):
-            raise CleanupError("Current Latest changed to a tag absent from --keep; no further deletions")
-        if object_id(latest_now) == release_id:
-            raise CleanupError("A planned deletion became Latest; no further deletions")
+        if keep_newest is not None and not current.get("published_at"):
+            raise CleanupError("Refusing to delete a Release that is no longer published")
+        if keep_newest is not None:
+            latest_now, current_releases = release_snapshot(api, base)
+            if object_id(latest_now) != latest_id:
+                raise CleanupError("Current Latest changed during cleanup; no further deletions")
+            current_tag = valid_tag(current)
+            found_current = False
+            for index, listed in enumerate(current_releases):
+                if object_id(listed) == release_id:
+                    if valid_tag(listed) != current_tag:
+                        raise CleanupError("Release changed while cleanup was running")
+                    current_releases[index] = current
+                    found_current = True
+                elif valid_tag(listed) == current_tag:
+                    raise CleanupError("Release listing has a different object for a planned tag")
+            if not found_current:
+                current_releases.append(current)
+            _, still_deletable = cleanup_newest_plan(current_releases, latest_now, keep_newest)
+            if not any(object_id(candidate) == release_id for candidate in still_deletable):
+                raise CleanupError("Release entered the retention set during cleanup; no further deletions")
+        else:
+            latest_now = current_latest(api, base)
+            if valid_tag(latest_now) not in set(keep_tags):
+                raise CleanupError("Current Latest changed to a tag absent from --keep; no further deletions")
+            if object_id(latest_now) == release_id:
+                raise CleanupError("A planned deletion became Latest; no further deletions")
         # Deleting a Release object does not delete its Git tag.
         api.request("DELETE", base + f"/releases/{release_id}")
         output(f"DELETED {valid_tag(release)} ({release_id}); Git tag retained")
@@ -183,8 +281,11 @@ def cleanup_releases(api, repository, keep_tags, *, apply=False, confirmation=No
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repository", default=os.environ.get("GITHUB_REPOSITORY"))
-    parser.add_argument("--keep", action="append", required=True,
-                        help="Release tag to protect; repeat for every retained Release")
+    selection = parser.add_mutually_exclusive_group(required=True)
+    selection.add_argument("--keep", action="append",
+                           help="Release tag to protect; repeat for every retained Release")
+    selection.add_argument("--keep-newest", type=int,
+                           help="Keep the newest N published Releases and current Latest")
     parser.add_argument("--apply", action="store_true", help="Perform deletions; default is dry-run")
     parser.add_argument("--confirm", help=f'Use exactly "{CONFIRMATION}" with --apply')
     args = parser.parse_args()
@@ -194,7 +295,7 @@ def main():
             raise CleanupError(
                 "A GitHub token is required; dry-run needs contents:read and --apply needs contents:write")
         cleanup_releases(GitHubApi(token), args.repository, args.keep,
-                         apply=args.apply, confirmation=args.confirm)
+                         keep_newest=args.keep_newest, apply=args.apply, confirmation=args.confirm)
         return 0
     except CleanupError as error:
         print(f"Release cleanup stopped: {error}", file=sys.stderr)

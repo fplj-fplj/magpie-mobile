@@ -109,8 +109,11 @@ def published_release(api, repository, candidate_sha, version):
     if release is None or release.get("draft") is True:
         return False
     if (release.get("tag_name") != tag or release.get("draft") is not False
-            or release.get("prerelease") is not False):
+            or release.get("prerelease") is not True):
         raise CompletionError("Existing public release has an invalid identity or state")
+    latest = publisher.current_latest(api, base)
+    if latest is not None and publisher.object_id(latest) == publisher.object_id(release):
+        raise CompletionError("Upstream prerelease unexpectedly replaced Latest")
     if not publisher.tag_matches(api, base, tag, candidate_sha):
         raise CompletionError("Existing public release does not have the expected commit tag")
     assets = publisher.release_assets(api, base, publisher.object_id(release))
@@ -287,7 +290,8 @@ def download_signed_artifact(repository, artifact_id, destination, timeout):
 
 def verify_public_artifact(api, repository, sha, build, assets, deadline, download):
     artifacts = gate.all_pages(api, f"/repos/{repository}/actions/runs/{build['id']}/artifacts", "artifacts")
-    matches = [artifact for artifact in artifacts if artifact.get("name") == "signed-release-" + sha]
+    name = f"signed-release-{sha}-attempt-{build['run_attempt']}"
+    matches = [artifact for artifact in artifacts if artifact.get("name") == name]
     if len(matches) != 1:
         raise CompletionError("Public recovery requires exactly one original signed-release artifact")
     artifact = matches[0]
@@ -323,6 +327,47 @@ def verify_public_artifact(api, repository, sha, build, assets, deadline, downlo
             raise CompletionError("Original signed-release archive is missing readable payload or signature evidence") from None
 
 
+def verify_publication_evidence(api, repository, sha, build, assets, build_info, deadline, download):
+    artifacts = gate.all_pages(api, f"/repos/{repository}/actions/runs/{build['id']}/artifacts", "artifacts")
+    name = f"publication-evidence-{sha}-attempt-{build['run_attempt']}"
+    matches = [artifact for artifact in artifacts if artifact.get("name") == name]
+    if len(matches) != 1:
+        raise CompletionError("Public recovery requires exactly one publication-evidence artifact for the selected attempt")
+    artifact = matches[0]
+    digest = artifact.get("digest")
+    origin = artifact.get("workflow_run", {})
+    if (artifact.get("expired") is not False or not isinstance(digest, str)
+            or not re.fullmatch(r"sha256:[0-9a-f]{64}", digest)
+            or origin.get("id") != build["id"] or origin.get("head_sha") != sha):
+        raise CompletionError("Publication-evidence artifact is expired or has invalid provenance")
+    with tempfile.TemporaryDirectory(prefix="magpie-publication-evidence-") as folder:
+        archive = Path(folder) / "publication-evidence.zip"
+        download(repository, publisher.object_id(artifact), archive, deadline.remaining())
+        with archive.open("rb") as stream:
+            if stream_digest(stream)[0] != digest:
+                raise CompletionError("Downloaded publication-evidence archive differs from its Actions SHA-256 digest")
+        try:
+            with zipfile.ZipFile(archive) as evidence:
+                names = evidence.namelist()
+                if len(names) != len(assets) or set(names) != set(assets):
+                    raise CompletionError("Publication-evidence archive does not contain exactly the four public assets")
+                for name, asset in assets.items():
+                    with evidence.open(name) as stream:
+                        if stream_digest(stream) != (asset["digest"], asset["size"]):
+                            raise CompletionError("Public release attachment differs from its publication-evidence artifact")
+                with evidence.open("build-info.txt") as stream:
+                    published_info = stream.read(64 * 1024 + 1)
+                if published_info != build_info.encode("utf-8"):
+                    raise CompletionError("Public build-info differs from the exact publication-evidence bytes")
+                fields = publisher.build_info_fields(published_info.decode("utf-8"), {"Actions run"})
+                expected_run = (f"https://github.com/{repository}/actions/runs/"
+                                f"{build['id']}/attempts/{build['run_attempt']}")
+                if fields["Actions run"] != expected_run:
+                    raise CompletionError("Publication-evidence build-info does not identify the selected build attempt")
+        except (OSError, KeyError, UnicodeDecodeError, zipfile.BadZipFile):
+            raise CompletionError("Publication-evidence archive is missing readable release files") from None
+
+
 def verify_public_release(api, repository, sha, version, release, root, deadline, download):
     validation = gate.verify_validation(api, repository, sha)
     build = verify_signed_run(api, repository, sha)
@@ -337,11 +382,16 @@ def verify_public_release(api, repository, sha, version, release, root, deadline
     checksum = public_asset_text(api, repository, expected[apk + ".sha256"])
     if checksum != expected[apk]["digest"][7:] + "  " + apk + "\n":
         raise CompletionError("Public APK checksum does not match its asset digest and filename")
-    fields = publisher.build_info_fields(info, {"Package", "Actions run", "Validation", "Validation attempt"})
+    fields = publisher.build_info_fields(
+        info, {"Package", "Actions run", "Validation", "Validation attempt", "Publication", "ReleaseChannel"})
     attempt = re.fullmatch(r"([1-9][0-9]*)(?: \([^\r\n]*\))?", fields["Validation attempt"])
     if (fields["Package"] != "cc.fplj.magpiemobile" or fields["Validation"] != validation["url"]
             or attempt is None or int(attempt.group(1)) != validation["attempt"]
-            or fields["Actions run"] != f"https://github.com/{repository}/actions/runs/{build['id']}"):
+            or fields["Actions run"] !=
+            f"https://github.com/{repository}/actions/runs/{build['id']}/attempts/{build['run_attempt']}"
+            or fields["Publication"] !=
+            "automatic upstream release after exact-commit Validation and maintained-branch promotion"
+            or fields["ReleaseChannel"] != "prerelease"):
         raise CompletionError("Public build-info does not identify the verified package, Validation and signed build")
     with tempfile.TemporaryDirectory(prefix="magpie-public-evidence-") as folder:
         path = Path(folder) / "build-info.txt"
@@ -349,6 +399,7 @@ def verify_public_release(api, repository, sha, version, release, root, deadline
         evidence = {"build-info.txt": {**expected["build-info.txt"], "path": path}}
         publisher.automatic_source_metadata(Path(root), sha, version, evidence)
     verify_public_artifact(api, repository, sha, build, expected, deadline, download)
+    verify_publication_evidence(api, repository, sha, build, expected, info, deadline, download)
     final_validation = gate.verify_validation(api, repository, sha)
     final_build = verify_signed_run(api, repository, sha)
     if (final_validation != validation
@@ -401,7 +452,11 @@ def wait_validation(api, repository, sha, deadline):
     base = "/repos/" + repository
     while True:
         deadline.remaining()
-        selected = gate.latest_run(api, base, repository, sha, identity)
+        try:
+            selected = gate.latest_run(api, base, repository, sha, identity)
+        except gate.ValidationPending:
+            deadline.pause()
+            continue
         run = api.get(base + f"/actions/runs/{selected['id']}")
         gate.check_run_identity(run, repository, sha, identity)
         if run["id"] != selected["id"]:
@@ -443,11 +498,14 @@ def complete_release(api, repository, base_branch, base_sha, candidate_ref, cand
     if base_branch == candidate_ref and base_sha != candidate_sha:
         raise CompletionError("A recovery on the maintenance branch requires matching commit identities")
     check_refs(api, repository, base_branch, base_sha, candidate_ref, candidate_sha)
+    base = "/repos/" + repository
+    latest_before = publisher.current_latest(api, base)
     release = published_release(api, repository, candidate_sha, version)
     if release:
         validation, build = verify_public_release(
             api, repository, candidate_sha, version, release, root, deadline, download)
         promote_candidate(api, repository, base_branch, base_sha, candidate_ref, candidate_sha, deadline, push)
+        publisher.verify_latest_unchanged(api, base, latest_before)
         deadline.remaining()
         return completion_result(
             repository, candidate_sha, version,
@@ -463,6 +521,7 @@ def complete_release(api, repository, base_branch, base_sha, candidate_ref, cand
     build = dispatch_and_wait(api, repository, "build.yml", candidate_ref, candidate_sha,
                               ("build", "publish"), deadline, {
                                   "publish_release": "true", "latest_mode": "auto",
+                                  "prerelease_release": "true",
                                   "upstream_auto_release": "true", "upstream_base_branch": base_branch,
                               })
     release = published_release(api, repository, candidate_sha, version)
@@ -470,6 +529,7 @@ def complete_release(api, repository, base_branch, base_sha, candidate_ref, cand
         raise CompletionError("Signed workflow succeeded without the expected public release")
     if check_refs(api, repository, base_branch, base_sha, candidate_ref, candidate_sha) != candidate_sha:
         raise CompletionError("Release is public but the maintenance branch changed; inspect the recorded run")
+    publisher.verify_latest_unchanged(api, base, latest_before)
     deadline.remaining()
     return completion_result(
         repository, candidate_sha, version,

@@ -439,20 +439,30 @@ class UpstreamSyncTests(unittest.TestCase):
             "      }\n"
         )
         desktop_export = '      const r = await api("backup/export", body);\n'
+        upstream_export = (
+            '      const r = await api("backup/export", { pass: p1.value, keys: keys.checked, '
+            'library: lib.checked, skills: sk.checked, mcp: mcp.checked, memory: mem.checked, '
+            'usage: use.checked, signIns: si.checked, moveSignIns: si.checked && mv.checked, '
+            'agentFiles: af.checked });\n'
+        )
         syncfiles.write_text(
+            "const [libAdv, sk, mcp] = libraryParts(lib, { label: mvL, on: si });\n"
             "window.exportForm = function () {\n"
             "  go.onclick = async () => {\n"
             "    try {\n"
             "<<<<<<< ours\n"
-            '      const r = await api("backup/export", { pass: p1.value, keys: keys.checked, library: lib.checked, memory: mem.checked, usage: use.checked, signIns: si.checked, agentFiles: af.checked });\n'
-            "=======\n"
+            + upstream_export
+            + "=======\n"
             "      const body = {\n"
             "        pass: p1.value,\n"
             "        keys: keys.checked,\n"
             "        library: lib.checked,\n"
+            "        skills: sk.checked,\n"
+            "        mcp: mcp.checked,\n"
             "        memory: mem.checked,\n"
             "        usage: use.checked,\n"
             "        signIns: si.checked,\n"
+            "        agentFiles: af.checked,\n"
             "      };\n"
             + host_download + desktop_export + ">>>>>>> theirs\n"
             "    } catch (e) {}\n  };\n};\n",
@@ -464,8 +474,22 @@ class UpstreamSyncTests(unittest.TestCase):
         )
         merged_syncfiles = syncfiles.read_text(encoding="utf-8")
         self.assertNotIn("<<<<<<<", merged_syncfiles)
-        self.assertIn("        signIns: si.checked,\n        agentFiles: af.checked,\n      };\n", merged_syncfiles)
+        self.assertIn(
+            "        signIns: si.checked,\n"
+            "        moveSignIns: window.bootPrefs?.androidHost !== true && si.checked && mv.checked,\n"
+            "        agentFiles: af.checked,\n"
+            "      };\n",
+            merged_syncfiles,
+        )
+        self.assertIn(
+            "libraryParts(lib, window.bootPrefs?.androidHost === true ? null : { label: mvL, on: si })",
+            merged_syncfiles,
+        )
         self.assertIn(host_download + desktop_export, merged_syncfiles)
+        self.assertIsNone(sync.merge_android_backup_export_handler(
+            upstream_export.replace("moveSignIns: si.checked && mv.checked", "unknown: true"),
+            "const r = await api(\"backup/export\", body);\n" + host_download,
+        ))
         self.assertIsNone(sync.merge_android_backup_export_handler(
             "const r = await api(\"backup/export\", {});\n",
             "const r = await api(\"backup/export\", body);\n",
