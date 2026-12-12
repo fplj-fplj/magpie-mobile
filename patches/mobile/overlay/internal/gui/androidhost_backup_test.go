@@ -499,6 +499,7 @@ function fixture(androidHost, response = {}, faults = {}) {
       this.parentElement = null;
       this.hidden = this.disabled = false;
       this.attributes = new Map();
+      this.listeners = new Map();
       this.classList = {
         contains: (name) => this.className.split(/\s+/).includes(name),
         add: (name) => { if (!this.classList.contains(name)) this.className += " " + name; },
@@ -518,6 +519,15 @@ function fixture(androidHost, response = {}, faults = {}) {
         if (node === document.body) return true;
       }
       return false;
+    }
+    addEventListener(type, callback) {
+      if (!this.listeners.has(type)) this.listeners.set(type, new Set());
+      this.listeners.get(type).add(callback);
+    }
+    dispatchEvent(event) {
+      this["on" + event.type]?.(event);
+      for (const callback of this.listeners.get(event.type) || []) callback.call(this, event);
+      return !event.defaultPrevented;
     }
     setAttribute(name, value) { this.attributes.set(name, String(value)); }
     getAttribute(name) { return this.attributes.get(name) ?? null; }
@@ -691,8 +701,10 @@ function fixture(androidHost, response = {}, faults = {}) {
       if (!move) continue;
       const option = selected.nodes.find((node) => node.tag === "label" && node.textContent.startsWith("With the sign-ins:"));
       option.querySelector("input").checked = signIns;
+      option.querySelector("input").dispatchEvent({ type: "change" });
       move.querySelector("input").checked = true;
       assert.equal(move.isConnected, flag !== true);
+      if (flag !== true) assert.equal(move.hidden, !signIns);
       await selected.go.onclick();
       const body = flag === true ? JSON.parse(selected.requests[0].options.body) : selected.apiCalls[0][1];
       assert.equal(body.signIns, signIns);
