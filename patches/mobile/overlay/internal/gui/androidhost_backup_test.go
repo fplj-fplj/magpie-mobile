@@ -645,6 +645,8 @@ function fixture(androidHost, response = {}, faults = {}) {
   const requestBody = JSON.parse(request.options.body);
   assert.ok(requestBody.agentFiles === undefined || requestBody.agentFiles === false);
   delete requestBody.agentFiles;
+  assert.ok(requestBody.moveSignIns === undefined || requestBody.moveSignIns === false);
+  delete requestBody.moveSignIns;
   assert.deepEqual(requestBody, { sink: "app", pass: "synthetic browser passphrase", keys: true, library: true, skills: true, mcp: true, memory: true, usage: true, signIns: false });
   assert.equal(page.apiCalls.length, 0);
   assert.equal(page.downloads.length, 1);
@@ -680,6 +682,23 @@ function fixture(androidHost, response = {}, faults = {}) {
     assert.equal(body.mcp, title !== "MCP servers");
     assert.equal(selective.downloads.length, 1);
     selective.flushTimers();
+  }
+
+  for (const flag of [true, false, undefined]) {
+    for (const signIns of [false, true]) {
+      const selected = fixture(flag);
+      const move = selected.nodes.find((node) => node.classList.contains("sync-move-signins"));
+      if (!move) continue;
+      const option = selected.nodes.find((node) => node.tag === "label" && node.textContent.startsWith("With the sign-ins:"));
+      option.querySelector("input").checked = signIns;
+      move.querySelector("input").checked = true;
+      assert.equal(move.isConnected, flag !== true);
+      await selected.go.onclick();
+      const body = flag === true ? JSON.parse(selected.requests[0].options.body) : selected.apiCalls[0][1];
+      assert.equal(body.signIns, signIns);
+      assert.equal(body.moveSignIns, flag !== true && signIns);
+      selected.flushTimers();
+    }
   }
 
   for (const response of [{ ok: false }, { type: "application/json" }, { disposition: 'attachment; filename="../../unsafe"' }, { empty: true }, { reject: true }, { bodyReject: true }]) {

@@ -351,6 +351,41 @@ class UpstreamSyncTests(unittest.TestCase):
                 self.assertNotIn("return &on\n", merged)
         self.assertIsNone(sync.merge_android_gateway_mode(android.replace("FullAdmin", "Unknown"), desktop))
 
+    def test_android_gateway_normalization_preserves_unknown_conflicts(self):
+        gatewaymode = self.repo / "internal/gui/gatewaymode.go"
+        gatewaymode.parent.mkdir(parents=True, exist_ok=True)
+        known_gateway = (
+            "func gatewayMode(web bool) (bool, string) {\n"
+            '\treturn false, "android-host"\n'
+            "}\n"
+        )
+        known_sessions = "func ownSessionsOff() bool {\n\treturn false\n}\n"
+        unknown_conflict = (
+            "<<<<<<< ours\n"
+            "\treturn unknownUpstreamPolicy()\n"
+            "=======\n"
+            "\treturn unknownAndroidPolicy()\n"
+            ">>>>>>> theirs\n"
+        )
+        for function in ("gatewayMode", "ownSessionsOff"):
+            with self.subTest(function=function):
+                source = (
+                    "package gui\n"
+                    + (
+                        "func gatewayMode(web bool) (bool, string) {\n"
+                        + unknown_conflict + "}\n"
+                        if function == "gatewayMode" else known_gateway
+                    )
+                    + (
+                        "func ownSessionsOff() bool {\n"
+                        + unknown_conflict + "}\n"
+                        if function == "ownSessionsOff" else known_sessions
+                    )
+                )
+                gatewaymode.write_text(source, encoding="utf-8")
+                self.assertIsNone(sync.auto_resolve_conflict_file(self.repo, "internal/gui/gatewaymode.go"))
+                self.assertEqual(source, gatewaymode.read_text(encoding="utf-8"))
+
     def test_android_plugin_restart_keeps_backoff_and_refreshes_credentials_first(self):
         host = self.repo / "internal/plugin/host.go"
         host.parent.mkdir(parents=True)

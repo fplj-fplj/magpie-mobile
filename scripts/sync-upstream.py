@@ -759,7 +759,7 @@ def auto_resolve_conflict_file(root: Path, name: str) -> str | None:
         updated = hide_android_signin_move_option(updated)
         if updated is None:
             return None
-    if name == "internal/gui/gatewaymode.go":
+    if name == "internal/gui/gatewaymode.go" and not has_conflict_markers(updated):
         updated = normalize_android_gateway_mode(updated)
     if updated == text:
         return None
