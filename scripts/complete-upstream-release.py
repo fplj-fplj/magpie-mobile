@@ -504,6 +504,7 @@ def complete_release(api, repository, base_branch, base_sha, candidate_ref, cand
     if release:
         validation, build = verify_public_release(
             api, repository, candidate_sha, version, release, root, deadline, download)
+        publisher.verify_latest_unchanged(api, base, latest_before)
         promote_candidate(api, repository, base_branch, base_sha, candidate_ref, candidate_sha, deadline, push)
         publisher.verify_latest_unchanged(api, base, latest_before)
         deadline.remaining()
