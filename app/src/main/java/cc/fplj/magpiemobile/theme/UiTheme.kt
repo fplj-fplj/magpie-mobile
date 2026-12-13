@@ -32,13 +32,13 @@ import cc.fplj.magpiemobile.R
  * Anthropic 风格设计令牌（anthropic-style-frontend-cn 技能 · Compose 适配）。
  *
  * 设计语言：技术性 × 人文温度 —— 暖米色基底、陶土橙强调色和清晰的操作层级。
- * 管理标题与控件使用 Poppins；聊天正文和长文本使用 Lora，中文后备到文楷。
- * 字体：Lora 标题与正文、Poppins 操作文字，中文字形后备为霞鹜文楷屏幕阅读版。
+ * 管理标题与控件使用 Poppins；聊天正文和长文本使用 Lora，中文交给 Android 系统字形后备。
+ * 字体：Lora 标题与正文、Poppins 操作文字，全部离线提供。
  * 许可文本随包分发在 assets/licenses/。全应用零硬编码颜色，统一经 MaterialTheme 取用。
  */
 
 // —— 字体族 ——
-internal val Reader = FontFamily(Font(R.font.lxgw_wenkai_screen, FontWeight.Normal))
+internal val Reader = FontFamily.Default
 internal val BrandFont = FontFamily(
     Font(R.font.poppins, FontWeight.Normal),
     Font(R.font.poppins_medium, FontWeight.Medium),
@@ -153,13 +153,9 @@ private fun readerStyle(
 )
 
 private fun offlineTypography(resources: Resources): Typography = runCatching {
-    val chineseFamily = NativeFontFamily.Builder(
-        NativeFont.Builder(resources, R.font.lxgw_wenkai_screen).build(),
-    ).build()
-    val readingTypeface = offlineTypeface(resources, chineseFamily, R.font.lora, R.font.lora_italic)
+    val readingTypeface = offlineTypeface(resources, R.font.lora, R.font.lora_italic)
     val controlTypeface = offlineTypeface(
         resources,
-        chineseFamily,
         R.font.poppins,
         R.font.poppins_medium,
         R.font.poppins_semibold,
@@ -174,7 +170,6 @@ private fun offlineTypography(resources: Resources): Typography = runCatching {
 
 private fun offlineTypeface(
     resources: Resources,
-    chineseFamily: NativeFontFamily,
     vararg resourceIds: Int,
 ): Typeface {
     val familyBuilder = NativeFontFamily.Builder(
@@ -184,7 +179,6 @@ private fun offlineTypeface(
         familyBuilder.addFont(NativeFont.Builder(resources, resourceId).build())
     }
     return Typeface.CustomFallbackBuilder(familyBuilder.build())
-        .addCustomFallback(chineseFamily)
         .setSystemFallback("sans-serif")
         .build()
 }

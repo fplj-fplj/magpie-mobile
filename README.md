@@ -8,7 +8,7 @@
 
 ## 预发布候选：0.1.83-upstream-v0.1.6318
 
-候选采用暖纸色、离线 Lora/Poppins/文楷字体和紧凑的管理界面，并重新整理聊天、网关和提供商页面。通过本项目 [GitHub Releases](https://github.com/fplj-fplj/magpie-mobile/releases) 的预发布页面获取测试包；它不会替换稳定 Latest。
+候选采用暖纸色、离线 Lora/Poppins 字体和 Android 中文字形后备，并重新整理聊天、网关和提供商页面。通过本项目 [GitHub Releases](https://github.com/fplj-fplj/magpie-mobile/releases) 的预发布页面获取测试包；它不会替换稳定 Latest。
 
 ## 历史验收记录：0.1.79-upstream-v0.1.5643
 
