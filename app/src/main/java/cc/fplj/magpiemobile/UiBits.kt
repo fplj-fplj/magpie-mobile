@@ -10,6 +10,7 @@ import android.view.Window
 import android.view.WindowManager
 import androidx.activity.ComponentDialog
 import androidx.activity.OnBackPressedCallback
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -31,12 +33,15 @@ import androidx.compose.runtime.rememberCompositionContext
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.platform.AbstractComposeView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.dialog
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -63,7 +68,7 @@ fun SectionCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     ContentCard(modifier) {
-        Text(title, style = MaterialTheme.typography.titleLarge)
+        Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
         content()
     }
 }
@@ -76,7 +81,7 @@ internal fun ContentCard(
     Card(
         modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(UiSpacing.hairline, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(Modifier.padding(UiSpacing.card), verticalArrangement = Arrangement.spacedBy(UiSpacing.small)) {
             content()
@@ -86,21 +91,55 @@ internal fun ContentCard(
 
 @Composable
 internal fun PageHeading(title: String, description: String, eyebrow: String? = null) {
-    Column(verticalArrangement = Arrangement.spacedBy(UiSpacing.small)) {
-        eyebrow?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        Text(title, style = MaterialTheme.typography.headlineLarge, modifier = Modifier.semantics { heading() })
-        Text(description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = UiSpacing.small),
+        verticalArrangement = Arrangement.spacedBy(UiSpacing.medium),
+    ) {
+        eyebrow?.let {
+            Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+        }
+        Text(
+            title,
+            style = MaterialTheme.typography.displaySmall,
+            modifier = Modifier.widthIn(max = UiSpacing.proseWidth).semantics { heading() },
+        )
+        Text(
+            description,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.widthIn(max = UiSpacing.proseWidth),
+        )
+        Box(Modifier.size(width = UiSpacing.large, height = UiSpacing.hairline).background(MaterialTheme.colorScheme.primary))
     }
 }
 
 @Composable
 internal fun EmptyState(title: String, description: String) {
     Column(
-        Modifier.fillMaxWidth().padding(vertical = UiSpacing.large),
-        verticalArrangement = Arrangement.spacedBy(UiSpacing.small),
+        Modifier.fillMaxWidth().padding(vertical = UiSpacing.large, horizontal = UiSpacing.small),
+        verticalArrangement = Arrangement.spacedBy(UiSpacing.medium),
     ) {
-        Text(title, style = MaterialTheme.typography.headlineSmall)
-        Text(description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
+        Text(
+            description,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.widthIn(max = UiSpacing.proseWidth),
+        )
+    }
+}
+
+@Composable
+internal fun Modifier.paperAtmosphere(): Modifier {
+    val accent = MaterialTheme.colorScheme.primary
+    return drawBehind {
+        drawRect(
+            Brush.radialGradient(
+                colors = listOf(accent.copy(alpha = 0.06f), accent.copy(alpha = 0f)),
+                center = Offset(size.width * 0.1f, 0f),
+                radius = maxOf(size.width, size.height) * 0.8f,
+            ),
+        )
     }
 }
 

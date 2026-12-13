@@ -1,5 +1,10 @@
 package cc.fplj.magpiemobile.theme
 
+import android.content.Context
+import android.content.res.Resources
+import android.graphics.Typeface
+import android.graphics.fonts.Font as NativeFont
+import android.graphics.fonts.FontFamily as NativeFontFamily
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -9,9 +14,14 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.AndroidFont
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontLoadingStrategy
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.FontSynthesis
 import androidx.compose.ui.unit.dp
@@ -19,16 +29,15 @@ import androidx.compose.ui.unit.sp
 import cc.fplj.magpiemobile.R
 
 /**
- * Anthropic 风格设计令牌（anthropic-style-frontend-cn 技能 · Compose 适配 · 工具优先模式）。
+ * Anthropic 风格设计令牌（anthropic-style-frontend-cn 技能 · Compose 适配）。
  *
- * 设计语言：技术性 × 人文温度 —— 暖米色大地调基底、衬线/无衬线混排、
- * 唯一强调色陶土橙。首页采用编辑叙事排版，二级管理界面保留功能密度。
- * 字体：霞鹜文楷屏幕阅读版（全界面，SIL OFL），顶部品牌文字保留 Poppins。
+ * 设计语言：技术性 × 人文温度 —— 暖米色基底、陶土橙强调色和清晰的操作层级。
+ * 管理标题与控件使用 Poppins；聊天正文和长文本使用 Lora，中文后备到文楷。
+ * 字体：Lora 标题与正文、Poppins 操作文字，中文字形后备为霞鹜文楷屏幕阅读版。
  * 许可文本随包分发在 assets/licenses/。全应用零硬编码颜色，统一经 MaterialTheme 取用。
  */
 
 // —— 字体族 ——
-/** Screen already uses heavier WenKai outlines. Bold emphasis is synthesized from that face. */
 internal val Reader = FontFamily(Font(R.font.lxgw_wenkai_screen, FontWeight.Normal))
 internal val BrandFont = FontFamily(
     Font(R.font.poppins, FontWeight.Normal),
@@ -107,29 +116,106 @@ private val DarkColors = darkColorScheme(
     scrim = Color(0xFF0A0A09),
 )
 
-// —— 排版：所有 Material 文本角色统一使用屏幕阅读版，标题与操作文字加强字重 ——
-internal fun readerTypography() = Typography(
-    displayLarge = readerStyle(46, 56, FontWeight.Bold),
-    displayMedium = readerStyle(38, 48, FontWeight.Bold),
-    displaySmall = readerStyle(32, 42, FontWeight.Bold),
-    headlineLarge = readerStyle(30, 40, FontWeight.Bold),
-    headlineMedium = readerStyle(26, 36, FontWeight.Bold),
-    headlineSmall = readerStyle(22, 32, FontWeight.Bold),
-    titleLarge = readerStyle(20, 30, FontWeight.Bold),
-    titleMedium = readerStyle(17, 26, FontWeight.Bold),
-    titleSmall = readerStyle(15, 24, FontWeight.Bold),
-    bodyLarge = readerStyle(17, 30),
-    bodyMedium = readerStyle(16, 28),
-    bodySmall = readerStyle(14, 24),
-    labelLarge = readerStyle(15, 24, FontWeight.Bold),
-    labelMedium = readerStyle(13, 20, FontWeight.Bold),
-    labelSmall = readerStyle(12, 18),
+// —— 排版 ——
+internal fun readerTypography(
+    readingFamily: FontFamily = Reader,
+    controlFamily: FontFamily = Reader,
+) = Typography(
+    displayLarge = readerStyle(controlFamily, 46, 64),
+    displayMedium = readerStyle(controlFamily, 38, 54),
+    displaySmall = readerStyle(controlFamily, 32, 46),
+    headlineLarge = readerStyle(controlFamily, 30, 42),
+    headlineMedium = readerStyle(controlFamily, 26, 38),
+    headlineSmall = readerStyle(controlFamily, 22, 32),
+    titleLarge = readerStyle(controlFamily, 20, 30),
+    titleMedium = readerStyle(controlFamily, 17, 28),
+    titleSmall = readerStyle(controlFamily, 15, 24),
+    bodyLarge = readerStyle(readingFamily, 17, 30),
+    bodyMedium = readerStyle(readingFamily, 16, 28),
+    bodySmall = readerStyle(readingFamily, 15, 26),
+    labelLarge = readerStyle(controlFamily, 15, 24, FontWeight.Medium),
+    labelMedium = readerStyle(controlFamily, 13, 20, FontWeight.Medium),
+    labelSmall = readerStyle(controlFamily, 12, 20),
 )
 
-private fun readerStyle(size: Int, height: Int, weight: FontWeight = FontWeight.Normal) = TextStyle(
-    fontFamily = Reader, fontWeight = weight, fontSynthesis = FontSynthesis.Weight,
-    fontSize = size.sp, lineHeight = height.sp,
+private fun readerStyle(
+    family: FontFamily,
+    size: Int,
+    height: Int,
+    weight: FontWeight = FontWeight.Normal,
+) = TextStyle(
+    fontFamily = family,
+    fontWeight = weight,
+    fontSynthesis = FontSynthesis.None,
+    fontSize = size.sp,
+    lineHeight = height.sp,
+    letterSpacing = 0.sp,
 )
+
+private fun offlineTypography(resources: Resources): Typography = runCatching {
+    val chineseFamily = NativeFontFamily.Builder(
+        NativeFont.Builder(resources, R.font.lxgw_wenkai_screen).build(),
+    ).build()
+    val readingTypeface = offlineTypeface(resources, chineseFamily, R.font.lora, R.font.lora_italic)
+    val controlTypeface = offlineTypeface(
+        resources,
+        chineseFamily,
+        R.font.poppins,
+        R.font.poppins_medium,
+        R.font.poppins_semibold,
+        R.font.poppins_bold,
+        R.font.poppins_italic,
+    )
+    readerTypography(
+        readingFamily = offlineFontFamily(readingTypeface),
+        controlFamily = offlineFontFamily(controlTypeface),
+    )
+}.getOrElse { readerTypography() }
+
+private fun offlineTypeface(
+    resources: Resources,
+    chineseFamily: NativeFontFamily,
+    vararg resourceIds: Int,
+): Typeface {
+    val familyBuilder = NativeFontFamily.Builder(
+        NativeFont.Builder(resources, resourceIds.first()).build(),
+    )
+    resourceIds.drop(1).forEach { resourceId ->
+        familyBuilder.addFont(NativeFont.Builder(resources, resourceId).build())
+    }
+    return Typeface.CustomFallbackBuilder(familyBuilder.build())
+        .addCustomFallback(chineseFamily)
+        .setSystemFallback("sans-serif")
+        .build()
+}
+
+private fun offlineFontFamily(typeface: Typeface): FontFamily = FontFamily(
+    listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold).flatMap { weight ->
+        listOf(FontStyle.Normal, FontStyle.Italic).map { style ->
+            OfflineFont(typeface, weight, style)
+        }
+    },
+)
+
+private class OfflineFont(
+    val typeface: Typeface,
+    override val weight: FontWeight,
+    override val style: FontStyle,
+) : AndroidFont(
+    loadingStrategy = FontLoadingStrategy.Blocking,
+    typefaceLoader = OfflineTypefaceLoader,
+    variationSettings = FontVariation.Settings(),
+)
+
+private object OfflineTypefaceLoader : AndroidFont.TypefaceLoader {
+    override fun loadBlocking(context: Context, font: AndroidFont): Typeface {
+        val offlineFont = font as OfflineFont
+        return Typeface.create(offlineFont.typeface, font.weight.weight, font.style == FontStyle.Italic)
+    }
+
+    override suspend fun awaitLoad(context: Context, font: AndroidFont): Typeface =
+        loadBlocking(context, font)
+}
 
 // —— 圆角：克制的中等圆角，管理界面保持信息密度 ——
 private val AnthropicShapes = Shapes(
@@ -146,7 +232,8 @@ fun MagpieTheme(
     darkTheme: Boolean,
     content: @Composable () -> Unit,
 ) {
-    val typography = remember { readerTypography() }
+    val resources = LocalContext.current.resources
+    val typography = remember(resources) { offlineTypography(resources) }
     MaterialTheme(
         colorScheme = if (darkTheme) DarkColors else LightColors,
         typography = typography,

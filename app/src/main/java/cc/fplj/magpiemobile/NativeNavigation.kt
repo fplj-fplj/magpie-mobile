@@ -125,6 +125,8 @@ fun Dashboard(
         else -> null
     }
     val section = GatewaySection.entries.firstOrNull { it.name == sectionName }
+    val spaciousPage = !compactHeight && section == null &&
+        shell.page in setOf(AppPage.GATEWAY, AppPage.MORE)
     val pageStates = rememberSaveableStateHolder()
     val running = gateway.phase == GatewayEngineController.Phase.RUNNING
     val active = stopping || gateway.phase in setOf(GatewayEngineController.Phase.STARTING,
@@ -250,7 +252,7 @@ fun Dashboard(
             }
         },
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding), contentAlignment = Alignment.TopCenter) {
+        Box(Modifier.fillMaxSize().paperAtmosphere().padding(padding).consumeWindowInsets(padding), contentAlignment = Alignment.TopCenter) {
             pageStates.SaveableStateProvider(shell.page.name + "/" + (section?.name ?: "HOME")) {
                 if (chatPage) {
                     val groups = remember(shell.models) { modelPickerGroupsFromCatalog(shell.models) }
@@ -283,8 +285,13 @@ fun Dashboard(
                 } else Column(
                     Modifier.widthIn(max = UiSpacing.contentWidth).fillMaxSize()
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = UiSpacing.medium, vertical = if (compactHeight) UiSpacing.small else UiSpacing.card),
-                    verticalArrangement = Arrangement.spacedBy(if (compactHeight) UiSpacing.small else UiSpacing.card),
+                        .padding(
+                            horizontal = if (compactHeight) UiSpacing.medium else UiSpacing.card,
+                            vertical = if (compactHeight) UiSpacing.small else UiSpacing.large,
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(
+                        if (compactHeight) UiSpacing.small else if (spaciousPage) UiSpacing.section else UiSpacing.compactSection,
+                    ),
                 ) {
                     if (section != null) {
                         if (section != GatewaySection.PLUGINS) PageHeading(section.title, section.detail)
@@ -335,7 +342,7 @@ fun Dashboard(
                             { appShell.selectPage(AppPage.PROVIDERS) }, { appShell.selectPage(AppPage.CHAT) },
                         )
                         AppPage.PROVIDERS -> {
-                            PageHeading("模型提供商", "管理连接与可用模型。")
+                            PageHeading("模型提供商", "管理连接与可用模型。", "CONNECTIONS / 02")
                             EditorChoiceCard(clientReady && connection.webEditor && !providerBusy, externalState,
                                 { appShell.selectPage(AppPage.PROVIDERS) }, ::openBrowserEditor)
                             if (!clientReady) {
@@ -354,11 +361,8 @@ fun Dashboard(
                             PageHeading("按你的方式使用。", "模型、工具与本机设置，各有其位。", "WORKSPACE / 04")
                             EditorChoiceCard(clientReady && connection.webEditor && !providerBusy, externalState,
                                 { appShell.selectPage(AppPage.PROVIDERS) }, ::openBrowserEditor, nativeSelected = false)
-                            Column(verticalArrangement = Arrangement.spacedBy(UiSpacing.small)) {
-                                listOf(GatewaySection.MODELS, GatewaySection.PLUGINS, GatewaySection.SYSTEM).forEach { destination ->
-                                    DestinationRow(destination.title, destination.detail, destination.symbol, { openSection(destination) })
-                                }
-                            }
+                            DestinationGroup("模型与工具", listOf(GatewaySection.MODELS, GatewaySection.PLUGINS), ::openSection)
+                            DestinationGroup("本机管理", listOf(GatewaySection.SYSTEM), ::openSection)
                             PreferencesCard(shell, appShell)
                             AppUpdateCard(
                                 viewModel = appUpdateViewModel,

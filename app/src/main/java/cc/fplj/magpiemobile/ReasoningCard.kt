@@ -1,11 +1,5 @@
 package cc.fplj.magpiemobile
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -77,27 +71,28 @@ internal fun ReasoningCard(
     }
 
     Surface(
-        modifier = modifier.fillMaxWidth().animateContentSize(),
+        modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainer,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(UiSpacing.hairline, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(min = UiSpacing.touch)
                     .clickable { expanded = !expanded }
                     .semantics {
                         role = Role.Button
                         stateDescription = if (expanded) "已展开" else "已收起"
                     }
-                    .padding(horizontal = UiSpacing.medium, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    .padding(horizontal = UiSpacing.medium, vertical = UiSpacing.inset),
+                horizontalArrangement = Arrangement.spacedBy(UiSpacing.inset),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Surface(
-                    modifier = Modifier.size(32.dp),
+                    modifier = Modifier.size(UiSpacing.large),
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -123,11 +118,7 @@ internal fun ReasoningCard(
                     description = if (expanded) "收起思考过程" else "展开思考过程",
                 )
             }
-            AnimatedVisibility(
-                visible = expanded,
-                enter = fadeIn() + expandVertically(),
-                exit = fadeOut() + shrinkVertically(),
-            ) {
+            if (expanded) {
                 Column {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     SelectionContainer {
@@ -136,11 +127,11 @@ internal fun ReasoningCard(
                                 .fillMaxWidth()
                                 .heightIn(max = if (streaming) 128.dp else 280.dp)
                                 .verticalScroll(scroll)
-                                .padding(horizontal = UiSpacing.medium, vertical = 12.dp),
+                                .padding(horizontal = UiSpacing.medium, vertical = UiSpacing.inset),
                         ) {
                             Text(
                                 reasoning,
-                                style = MaterialTheme.typography.bodySmall,
+                                style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.semantics {
                                     if (streaming) liveRegion = LiveRegionMode.Polite

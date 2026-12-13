@@ -15,24 +15,27 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
@@ -52,6 +55,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
@@ -99,22 +103,22 @@ fun ChatPanel(
         if (modelSheetSession != catalogSession) modelSheet = false
     }
 
-    Card(
+    Surface(
         modifier = modifier
             .fillMaxSize()
             .testTag("chat-panel")
             .semantics { testTagsAsResourceId = true },
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        color = MaterialTheme.colorScheme.background,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(if (compactChrome) 8.dp else UiSpacing.card),
+                .padding(
+                    horizontal = UiSpacing.small,
+                    vertical = if (compactChrome) UiSpacing.small else UiSpacing.medium,
+                ),
             verticalArrangement = Arrangement.spacedBy(
-                if (compactChrome) 6.dp else UiSpacing.small,
+                UiSpacing.small,
             ),
         ) {
             if (!compactChrome) {
@@ -125,7 +129,7 @@ fun ChatPanel(
                 ) {
                     Text(
                         state.selected?.title ?: "新的对话",
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).semantics { heading() },
                         style = MaterialTheme.typography.titleLarge,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -133,7 +137,9 @@ fun ChatPanel(
                     Surface(
                         shape = MaterialTheme.shapes.small,
                         color = if (state.sending) MaterialTheme.colorScheme.primaryContainer
-                        else MaterialTheme.colorScheme.secondaryContainer,
+                        else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = if (state.sending) MaterialTheme.colorScheme.onPrimaryContainer
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
                     ) {
                         Text(
                             when {
@@ -141,12 +147,14 @@ fun ChatPanel(
                                 state.selected?.legacy == true -> "只读"
                                 else -> "本机"
                             },
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                            modifier = Modifier.padding(horizontal = UiSpacing.inset, vertical = UiSpacing.tiny),
                             style = MaterialTheme.typography.labelSmall,
                         )
                     }
                 }
             }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -271,12 +279,12 @@ fun ChatPanel(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                border = BorderStroke(UiSpacing.hairline, MaterialTheme.colorScheme.outlineVariant),
             ) {
                 Row(
-                    modifier = Modifier.padding(if (compactChrome) 5.dp else 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(UiSpacing.small),
+                    horizontalArrangement = Arrangement.spacedBy(UiSpacing.small),
                     verticalAlignment = Alignment.Bottom,
                 ) {
                     OutlinedTextField(
@@ -289,13 +297,18 @@ fun ChatPanel(
                         minLines = 1,
                         maxLines = 5,
                         placeholder = { Text("写下你的问题…") },
+                        shape = MaterialTheme.shapes.medium,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            unfocusedBorderColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                            disabledBorderColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        ),
                     )
                     Button(
                         enabled = idle && canConnect && catalogSession != null && !providerBusy &&
                             state.selected?.legacy == false && !state.contextBlocked &&
                             state.draft.isNotBlank() && selectedModel in modelIds,
                         modifier = Modifier
-                            .size(if (compactChrome) 48.dp else 52.dp)
+                            .size(UiSpacing.touch)
                             .testTag("chat-send")
                             .semantics { testTagsAsResourceId = true },
                         contentPadding = PaddingValues(0.dp),
@@ -392,7 +405,7 @@ internal fun ChatMessageTimeline(
         LazyColumn(
             modifier = Modifier.fillMaxSize().testTag("chat-message-list"),
             state = scrollState,
-            verticalArrangement = Arrangement.spacedBy(UiSpacing.medium),
+            verticalArrangement = Arrangement.spacedBy(UiSpacing.card),
             contentPadding = PaddingValues(vertical = if (compact) 0.dp else UiSpacing.small),
         ) {
             items(state.messages, key = { it.id }) { message -> ChatMessageBubble(message) }
@@ -434,28 +447,24 @@ internal fun ChatSetupState(
     onOpenProviders: () -> Unit,
 ) {
     Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = UiSpacing.card),
-        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .widthIn(max = UiSpacing.proseWidth)
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(UiSpacing.small),
+        horizontalAlignment = Alignment.Start,
         verticalArrangement = Arrangement.spacedBy(UiSpacing.small),
     ) {
-        Surface(
-            shape = MaterialTheme.shapes.large,
-            color = MaterialTheme.colorScheme.primaryContainer,
-        ) {
-            Text(
-                "聊",
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-            )
-        }
+        Text("对话 · CHAT", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
         Text(
             when {
                 !canConnect -> "先连接你的模型服务"
                 !hasSelectedModel -> "选择一个模型开始对话"
                 else -> "想聊些什么？"
             },
-            style = MaterialTheme.typography.titleLarge,
+            style = if (showSuggestions) MaterialTheme.typography.headlineMedium
+            else MaterialTheme.typography.titleLarge,
+            modifier = Modifier.semantics { heading() },
         )
         Text(
             when {
@@ -468,7 +477,7 @@ internal fun ChatSetupState(
         )
         if (canConnect && hasSelectedModel && showSuggestions) {
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(UiSpacing.tiny, Alignment.CenterHorizontally),
+                horizontalArrangement = Arrangement.spacedBy(UiSpacing.small),
                 verticalArrangement = Arrangement.spacedBy(UiSpacing.tiny),
             ) {
                 listOf(
@@ -479,7 +488,8 @@ internal fun ChatSetupState(
                     SuggestionChip(
                         onClick = { onSuggestionSelected(prompt) },
                         label = { Text(prompt, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        modifier = Modifier.testTag("chat-suggestion-$index"),
+                        modifier = Modifier.heightIn(min = UiSpacing.touch)
+                            .testTag("chat-suggestion-$index"),
                     )
                 }
             }
@@ -570,13 +580,13 @@ private fun ChatMessageBubble(message: StoredChatMessage) {
 private fun UserBubble(text: String, footer: String) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
         Surface(
-            modifier = Modifier.fillMaxWidth(0.88f),
-            shape = MaterialTheme.shapes.large,
-            color = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            modifier = Modifier.widthIn(max = UiSpacing.proseWidth).fillMaxWidth(0.88f),
+            shape = MaterialTheme.shapes.medium,
+            color = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
         ) {
             Column(
-                modifier = Modifier.padding(horizontal = UiSpacing.medium, vertical = 12.dp),
+                modifier = Modifier.padding(UiSpacing.medium),
                 verticalArrangement = Arrangement.spacedBy(UiSpacing.small),
             ) {
                 Text("你", style = MaterialTheme.typography.labelSmall)
@@ -591,7 +601,7 @@ private fun UserBubble(text: String, footer: String) {
                     Text(
                         footer,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f),
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
                     )
                 }
             }
@@ -609,7 +619,7 @@ private fun AssistantBubble(
 ) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
         Column(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.widthIn(max = UiSpacing.proseWidth).fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(UiSpacing.tiny),
         ) {
             ReasoningCard(
@@ -653,7 +663,7 @@ private fun StatusBubble(message: StoredChatMessage) {
         message.role == "error"
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
         Surface(
-            modifier = Modifier.fillMaxWidth(0.9f),
+            modifier = Modifier.widthIn(max = UiSpacing.proseWidth).fillMaxWidth(0.9f),
             shape = MaterialTheme.shapes.medium,
             color = if (failed) MaterialTheme.colorScheme.errorContainer
             else MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -685,7 +695,7 @@ private fun LiveAssistantTurn(
     answer: String,
     sending: Boolean,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(UiSpacing.medium)) {
+    Column(verticalArrangement = Arrangement.spacedBy(UiSpacing.card)) {
         if (!userText.isNullOrBlank()) {
             UserBubble(text = userText, footer = "刚刚发送")
         }
@@ -705,28 +715,22 @@ private fun LiveAssistantTurn(
                 streaming = sending,
             )
         } else if (sending && reasoning.isBlank()) {
-            Surface(
+            Row(
                 modifier = Modifier.fillMaxWidth(0.9f),
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                horizontalArrangement = Arrangement.spacedBy(UiSpacing.small),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    modifier = Modifier.padding(UiSpacing.medium),
-                    horizontalArrangement = Arrangement.spacedBy(UiSpacing.small),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Surface(
-                        modifier = Modifier.size(8.dp),
-                        shape = MaterialTheme.shapes.small,
-                        color = MaterialTheme.colorScheme.primary,
-                    ) {}
-                    Text(
-                        "等待首个响应…",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                Surface(
+                    modifier = Modifier.size(UiSpacing.small),
+                    shape = MaterialTheme.shapes.small,
+                    color = MaterialTheme.colorScheme.primary,
+                ) {}
+                Text(
+                    "等待首个响应…",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
             }
         }
     }

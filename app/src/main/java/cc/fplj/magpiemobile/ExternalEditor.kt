@@ -1,13 +1,19 @@
 package cc.fplj.magpiemobile
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
@@ -61,16 +67,44 @@ class ExternalEditorViewModel(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun EditorChoiceCard(ready: Boolean, state: ExternalEditorState, onNative: () -> Unit, onBrowser: () -> Unit, nativeSelected: Boolean = true) {
-    ContentCard {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(UiSpacing.small),
+    ) {
         Text("选择编辑方式", style = MaterialTheme.typography.titleMedium)
-        Text("常用连接在原生页编辑，完整配置在官方网页编辑。返回应用后自动刷新数据。", style = MaterialTheme.typography.bodySmall)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(UiSpacing.small)) {
-            FilterChip(selected = nativeSelected, onClick = onNative, label = { Text("原生提供商") })
-            OutlinedButton(enabled = ready && !state.opening, onClick = onBrowser) {
+        Text(
+            "常用连接在原生页编辑，完整配置在官方网页编辑。返回应用后自动刷新数据。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(UiSpacing.small),
+            verticalArrangement = Arrangement.spacedBy(UiSpacing.tiny),
+        ) {
+            FilterChip(
+                selected = nativeSelected,
+                onClick = onNative,
+                label = { Text("原生提供商") },
+                modifier = Modifier.heightIn(min = UiSpacing.touch),
+            )
+            OutlinedButton(
+                enabled = ready && !state.opening,
+                onClick = onBrowser,
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier.heightIn(min = UiSpacing.touch),
+            ) {
                 Text(if (state.opening) "正在打开…" else "浏览器编辑")
             }
         }
-        if (!ready) Text("连接网关后可打开官方编辑器。", style = MaterialTheme.typography.bodySmall)
+        if (!ready) Text(
+            "连接网关后可打开官方编辑器。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         if (state.error.isNotBlank()) Text(state.error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        HorizontalDivider(
+            modifier = Modifier.padding(top = UiSpacing.medium),
+            color = MaterialTheme.colorScheme.outlineVariant,
+        )
     }
 }

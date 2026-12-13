@@ -6,6 +6,10 @@
 
 当前稳定 Latest 为 0.1.81；请从 [GitHub Latest Release](https://github.com/fplj-fplj/magpie-mobile/releases/latest) 获取当前 tag 与 APK。以下是最近一条详细验收记录，当前仅作历史证据。
 
+## 预发布候选：0.1.83-upstream-v0.1.6318
+
+候选采用暖纸色、离线 Lora/Poppins/文楷字体和紧凑的管理界面，并重新整理聊天、网关和提供商页面。通过本项目 [GitHub Releases](https://github.com/fplj-fplj/magpie-mobile/releases) 的预发布页面获取测试包；它不会替换稳定 Latest。
+
 ## 历史验收记录：0.1.79-upstream-v0.1.5643
 
 - Release [`v0.1.79-upstream-v0.1.5643-f9aba035`](https://github.com/fplj-fplj/magpie-mobile/releases/tag/v0.1.79-upstream-v0.1.5643-f9aba035) 发布时曾成为 Latest；上游固定在发布候选冻结时的稳定版 `v0.1.5643`。该版包含 Android 加密备份兼容技能、MCP 独立选择及聊天长回复跟随修复。
