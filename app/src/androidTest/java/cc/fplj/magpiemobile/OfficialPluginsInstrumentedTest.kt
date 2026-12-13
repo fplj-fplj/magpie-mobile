@@ -1335,10 +1335,12 @@ class OfficialPluginsInstrumentedTest {
     private fun revealDiagnosticText(text: String, towardsTop: Boolean = false) {
         await("visible diagnostic text: $text") {
             if (device.hasObject(By.textContains(text))) true else {
+                // Keep successive viewports overlapping: a fling can skip the heading
+                // entirely when the engine output spans several screens.
                 val upper = device.displayHeight / 3
-                val lower = device.displayHeight * 3 / 4
+                val lower = device.displayHeight * 2 / 3
                 device.swipe(device.displayWidth / 2, if (towardsTop) upper else lower,
-                    device.displayWidth / 2, if (towardsTop) lower else upper, 20)
+                    device.displayWidth / 2, if (towardsTop) lower else upper, 80)
                 false
             }
         }
