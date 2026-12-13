@@ -5,8 +5,8 @@ import android.content.res.Resources
 import android.graphics.Typeface
 import android.graphics.fonts.Font as NativeFont
 import android.graphics.fonts.FontFamily as NativeFontFamily
+import android.os.ParcelFileDescriptor
 import java.io.File
-import java.io.FileInputStream
 import java.io.FileOutputStream
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -165,9 +165,12 @@ private fun offlineTypography(context: Context): Typography = runCatching {
         check(temporaryFontFile.length() == LXGW_WENKAI_LITE_SIZE)
         check(temporaryFontFile.renameTo(chineseFontFile))
     }
-    val chineseFamily = FileInputStream(chineseFontFile).use { fontFile ->
+    val chineseFamily = ParcelFileDescriptor.open(
+        chineseFontFile,
+        ParcelFileDescriptor.MODE_READ_ONLY,
+    ).use { descriptor ->
         NativeFontFamily.Builder(
-            NativeFont.Builder(fontFile.fd).build(),
+            NativeFont.Builder(descriptor).build(),
         ).build()
     }
     val resources = context.resources
