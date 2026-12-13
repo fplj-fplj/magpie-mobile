@@ -273,6 +273,15 @@ private fun ProviderConnectivityDialog(
                             hasFailure = hasTerminalFailure,
                         )
 
+                        if (message.isNotBlank()) {
+                            Text(
+                                message,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (messageIsError) MaterialTheme.colorScheme.error
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+
                         when {
                             providerId.isNullOrBlank() -> SavedConfigurationNotice(
                                 "请先保存提供商，再运行连通测试。",
@@ -346,15 +355,6 @@ private fun ProviderConnectivityDialog(
                                     }
                                 }
                             }
-                        }
-
-                        if (message.isNotBlank()) {
-                            Text(
-                                message,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (messageIsError) MaterialTheme.colorScheme.error
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
                         }
 
                         Text(
