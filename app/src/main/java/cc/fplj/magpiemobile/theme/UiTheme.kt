@@ -5,6 +5,9 @@ import android.content.res.Resources
 import android.graphics.Typeface
 import android.graphics.fonts.Font as NativeFont
 import android.graphics.fonts.FontFamily as NativeFontFamily
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -32,8 +35,8 @@ import cc.fplj.magpiemobile.R
  * Anthropic 风格设计令牌（anthropic-style-frontend-cn 技能 · Compose 适配）。
  *
  * 设计语言：技术性 × 人文温度 —— 暖米色基底、陶土橙强调色和清晰的操作层级。
- * 管理标题与控件使用 Poppins；聊天正文和长文本使用 Lora，中文交给 Android 系统字形后备。
- * 字体：Lora 标题与正文、Poppins 操作文字，全部离线提供。
+ * 管理标题与控件使用 Poppins；聊天正文和长文本使用 Lora，中文后备到霞鹜文楷。
+ * 字体：Lora 标题与正文、Poppins 操作文字、霞鹜文楷中文字形，全部离线提供。
  * 许可文本随包分发在 assets/licenses/。全应用零硬编码颜色，统一经 MaterialTheme 取用。
  */
 
@@ -152,10 +155,31 @@ private fun readerStyle(
     letterSpacing = 0.sp,
 )
 
-private fun offlineTypography(resources: Resources): Typography = runCatching {
-    val readingTypeface = offlineTypeface(resources, R.font.lora, R.font.lora_italic)
+private fun offlineTypography(context: Context): Typography = runCatching {
+    val chineseFontFile = File(context.cacheDir, "lxgw-wenkai-lite.ttf")
+    if (!chineseFontFile.isFile || chineseFontFile.length() != LXGW_WENKAI_LITE_SIZE) {
+        val temporaryFontFile = File(context.cacheDir, "lxgw-wenkai-lite.ttf.tmp")
+        context.assets.open("fonts/lxgw_wenkai_lite.ttf").use { input ->
+            FileOutputStream(temporaryFontFile).use { output -> input.copyTo(output, 64 * 1024) }
+        }
+        check(temporaryFontFile.length() == LXGW_WENKAI_LITE_SIZE)
+        check(temporaryFontFile.renameTo(chineseFontFile))
+    }
+    val chineseFamily = FileInputStream(chineseFontFile).use { fontFile ->
+        NativeFontFamily.Builder(
+            NativeFont.Builder(fontFile.fd).build(),
+        ).build()
+    }
+    val resources = context.resources
+    val readingTypeface = offlineTypeface(
+        resources,
+        chineseFamily,
+        R.font.lora,
+        R.font.lora_italic,
+    )
     val controlTypeface = offlineTypeface(
         resources,
+        chineseFamily,
         R.font.poppins,
         R.font.poppins_medium,
         R.font.poppins_semibold,
@@ -170,6 +194,7 @@ private fun offlineTypography(resources: Resources): Typography = runCatching {
 
 private fun offlineTypeface(
     resources: Resources,
+    chineseFamily: NativeFontFamily,
     vararg resourceIds: Int,
 ): Typeface {
     val familyBuilder = NativeFontFamily.Builder(
@@ -179,6 +204,7 @@ private fun offlineTypeface(
         familyBuilder.addFont(NativeFont.Builder(resources, resourceId).build())
     }
     return Typeface.CustomFallbackBuilder(familyBuilder.build())
+        .addCustomFallback(chineseFamily)
         .setSystemFallback("sans-serif")
         .build()
 }
@@ -204,12 +230,18 @@ private class OfflineFont(
 private object OfflineTypefaceLoader : AndroidFont.TypefaceLoader {
     override fun loadBlocking(context: Context, font: AndroidFont): Typeface {
         val offlineFont = font as OfflineFont
-        return Typeface.create(offlineFont.typeface, font.weight.weight, font.style == FontStyle.Italic)
+        return Typeface.create(
+            offlineFont.typeface,
+            font.weight.weight,
+            font.style == FontStyle.Italic,
+        )
     }
 
     override suspend fun awaitLoad(context: Context, font: AndroidFont): Typeface =
         loadBlocking(context, font)
 }
+
+private const val LXGW_WENKAI_LITE_SIZE = 13_949_472L
 
 // —— 圆角：克制的中等圆角，管理界面保持信息密度 ——
 private val AnthropicShapes = Shapes(
@@ -226,8 +258,8 @@ fun MagpieTheme(
     darkTheme: Boolean,
     content: @Composable () -> Unit,
 ) {
-    val resources = LocalContext.current.resources
-    val typography = remember(resources) { offlineTypography(resources) }
+    val context = LocalContext.current
+    val typography = remember(context) { offlineTypography(context) }
     MaterialTheme(
         colorScheme = if (darkTheme) DarkColors else LightColors,
         typography = typography,

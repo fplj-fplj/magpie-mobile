@@ -6,7 +6,8 @@
 
 应用使用 Jetpack Compose。skill 的 `assets/base.css` 与 `assets/fonts/fonts.css` 作为设计依据，分别映射到 `theme/UiTheme.kt`、`theme/UiSpacing.kt` 和已有的 Android 字体资源，无需引入 WebView 或联网字体。
 
-- 管理标题、导航和控件使用 Poppins；聊天正文与长文本使用 Lora；中文由 Android 系统字形后备显示。字体及许可随应用离线分发，避免打包体积过大的全量中文字体资源。
+- 管理标题、导航和控件使用 Poppins；聊天正文与长文本使用 Lora；中文使用霞鹜文楷 Lite。文楷以流式方式解压到应用缓存，再通过文件描述符加载，避免把整份字体复制进应用堆；字体及许可随应用离线分发。
+- 文楷来源固定为 [LxgwWenKai-Lite](https://github.com/lxgw/LxgwWenKai-Lite/tree/00cf13cfcee84d9ed51d02b52d479362d419b30d)，原始文件 13,949,472 字节，SHA-256 `f799a538a3355877e597a0ae04050e897932c9ae7689eb9227c2953c5dd549ea`；OFL 许可在 `app/src/main/assets/licenses/ofl-lxgw-wenkai.txt`。
 - 区块间距采用 24–32dp，短屏和输入法弹出时继续收紧；按钮保持至少 48dp 的触摸目标。
 - 网关卡片保留单一启停开关，端点与模型数量在宽屏使用非对称分栏，窄屏或字体放大后纵向排列；故障区提供明确的“查看诊断”入口。
 - 管理入口按用途分组，提供商名称与状态分行显示，编辑页签使用橙色底线。聊天使用独立消息滚动区与固定输入区，思考内容即时展开、收起。
