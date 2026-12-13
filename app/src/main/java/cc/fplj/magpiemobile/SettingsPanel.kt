@@ -1,6 +1,8 @@
 package cc.fplj.magpiemobile
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.unit.dp
@@ -39,6 +41,7 @@ internal fun DiagnosticsPanel(layout: EnginePaths.Layout, gateway: GatewayEngine
     val scope = rememberCoroutineScope()
     var diagnosing by remember { mutableStateOf(false) }
     var diagnostic by remember { mutableStateOf("") } // Never DataStore/Bundle.
+    var outputDialogOpen by remember { mutableStateOf(false) }
     val noticesViewModel: NoticesViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
     val noticesState by noticesViewModel.state.collectAsStateWithLifecycle()
     SectionCard(title = "版本与诊断") {
@@ -90,7 +93,12 @@ internal fun DiagnosticsPanel(layout: EnginePaths.Layout, gateway: GatewayEngine
     }
     SectionCard(title = "引擎状态与脱敏输出") {
             Text(gateway.phase.name + "\n" + gateway.message, style = MaterialTheme.typography.bodySmall)
-            if (gateway.outputTail.isNotEmpty()) Text(gateway.outputTail, style = MaterialTheme.typography.bodySmall)
+            if (gateway.outputTail.isNotEmpty()) {
+                Text("最近运行输出已脱敏并限制长度。", style = MaterialTheme.typography.bodySmall)
+                OutlinedButton(onClick = { outputDialogOpen = true }) { Text("查看完整运行输出") }
+            } else {
+                Text("网关运行期间会在此记录最近输出。", style = MaterialTheme.typography.bodySmall)
+            }
     }
     SectionCard(title = "配置安全备份与恢复（SAF · M4）") {
             Text("配置备份格式已实现；此页的文件导入导出入口仍待接入。请保留现有配置，暂勿依赖此页迁移数据。", style = MaterialTheme.typography.bodySmall)
@@ -101,4 +109,20 @@ internal fun DiagnosticsPanel(layout: EnginePaths.Layout, gateway: GatewayEngine
         viewModel = noticesViewModel,
         noticesState = noticesState,
     )
+    if (outputDialogOpen) {
+        AlertDialog(
+            onDismissRequest = { outputDialogOpen = false },
+            title = { Text("引擎运行输出") },
+            text = {
+                Text(
+                    gateway.outputTail,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { outputDialogOpen = false }) { Text("关闭") }
+            },
+        )
+    }
 }

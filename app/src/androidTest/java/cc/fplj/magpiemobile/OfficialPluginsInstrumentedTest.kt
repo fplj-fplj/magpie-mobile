@@ -1244,7 +1244,9 @@ class OfficialPluginsInstrumentedTest {
         assertFalse(after.outputTail.contains(LIVE_DIAGNOSTIC_SECRET))
         assertFalse(after.outputTail.contains(LIVE_DIAGNOSTIC_SECRET.takeLast(4)))
         assertTrue(after.outputTail.length <= 8192)
+        device.findObject(By.text("查看完整运行输出")).click()
         revealDiagnosticText(LIVE_DIAGNOSTIC_MARKER)
+        device.findObject(By.text("关闭")).click()
         revealDiagnosticText("配置安全备份与恢复")
         assertTrue(device.takeScreenshot(File(artifacts, "gateway-live-diagnostics.png")))
         File(artifacts, "gateway-live-diagnostics.txt").writeText(
