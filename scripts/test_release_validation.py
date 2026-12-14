@@ -209,7 +209,7 @@ class ReleaseValidationTest(unittest.TestCase):
         records[-1]["conclusion"] = "failure"
         api = FakeApi(runs=records)
         self.blocked(api)
-        self.assertIn((RUNS_PATH, {"head_sha": SHA, "per_page": 100, "page": 2}), api.calls)
+        self.assertIn((RUNS_PATH, {"per_page": 100, "page": 2}), api.calls)
 
     def test_required_jobs_can_appear_on_later_pages(self):
         jobs = [job_record("optional-" + str(index), index + 10) for index in range(99)]
