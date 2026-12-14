@@ -29,6 +29,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
@@ -205,6 +207,7 @@ class ModalMotionInstrumentedTest {
     private fun hideIme(fixture: ModalFixtureState) {
         compose.runOnUiThread {
             val window = fixture.window.get()
+            fixture.focusManager.get()?.clearFocus(force = true)
             val focusedView = window?.currentFocus
             focusedView?.clearFocus()
             val token = focusedView?.windowToken
@@ -254,11 +257,13 @@ class ModalMotionInstrumentedTest {
 private fun ModalTestContent(fixture: ModalFixtureState, fullScreen: Boolean) {
     val owner = checkNotNull(LocalOnBackPressedDispatcherOwner.current)
     val lifecycleOwner = LocalLifecycleOwner.current
+    val focusManager = LocalFocusManager.current
     SideEffect {
         fixture.dispatcherOwner.set(owner)
         fixture.dispatcher.set(owner.onBackPressedDispatcher)
         fixture.lifecycleOwner.set(lifecycleOwner)
         fixture.window.set(owner as? Dialog)
+        fixture.focusManager.set(focusManager)
     }
     Surface(
         modifier = (if (fullScreen) Modifier.fillMaxSize() else Modifier.size(300.dp, 260.dp))
@@ -294,6 +299,7 @@ private class ModalFixtureState {
     val lifecycleOwner = AtomicReference<LifecycleOwner?>(null)
     val window = AtomicReference<Dialog?>(null)
     val position = AtomicReference(Offset.Zero)
+    val focusManager = AtomicReference<FocusManager?>(null)
 
     fun requestDismiss(): Boolean {
         dismissAttempts.incrementAndGet()
