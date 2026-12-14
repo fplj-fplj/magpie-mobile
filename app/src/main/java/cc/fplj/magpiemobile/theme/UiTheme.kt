@@ -152,7 +152,20 @@ private fun readerStyle(
     letterSpacing = 0.sp,
 )
 
-private fun offlineTypography(resources: Resources): Typography = runCatching {
+@Volatile
+private var cachedOfflineTypography: Typography? = null
+private val offlineTypographyLock = Any()
+
+private fun offlineTypography(resources: Resources): Typography {
+    cachedOfflineTypography?.let { return it }
+    return synchronized(offlineTypographyLock) {
+        cachedOfflineTypography ?: buildOfflineTypography(resources).also {
+            cachedOfflineTypography = it
+        }
+    }
+}
+
+private fun buildOfflineTypography(resources: Resources): Typography = runCatching {
     val chineseFamily = NativeFontFamily.Builder(
         NativeFont.Builder(resources, R.font.lxgw_wenkai_screen).build(),
     ).build()
