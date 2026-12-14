@@ -2,7 +2,6 @@ package cc.fplj.magpiemobile
 
 import android.content.Intent
 import android.net.Uri
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -17,7 +16,6 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -33,6 +31,24 @@ import cc.fplj.magpiemobile.core.EnginePaths
 import cc.fplj.magpiemobile.core.GatewayEngineController
 import cc.fplj.magpiemobile.preferences.AppPage
 import cc.fplj.magpiemobile.theme.UiSpacing
+
+private data class DashboardRoute(val page: AppPage, val section: GatewaySection? = null) {
+    val saveableKey: String get() = page.name + "/" + (section?.name ?: "HOME")
+}
+
+private fun dashboardBackTarget(route: DashboardRoute): DashboardRoute? = when {
+    route.section != null -> DashboardRoute(route.page)
+    route.page != AppPage.GATEWAY -> DashboardRoute(AppPage.GATEWAY)
+    else -> null
+}
+
+private fun dashboardMotion(from: DashboardRoute, to: DashboardRoute): PageMotionDirection = when {
+    from.page == to.page && from.section == null && to.section != null -> PageMotionDirection.Forward
+    from.page == to.page && from.section != null && to.section == null -> PageMotionDirection.Backward
+    from.page == to.page -> PageMotionDirection.TabForward
+    to.page.ordinal > from.page.ordinal -> PageMotionDirection.TabForward
+    else -> PageMotionDirection.TabBackward
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -118,13 +134,14 @@ fun Dashboard(
     var gatewaySectionName by rememberSaveable { mutableStateOf<String?>(null) }
     var moreSectionName by rememberSaveable { mutableStateOf<String?>(null) }
     var chatSettings by rememberSaveable { mutableStateOf(false) }
-    val chatPage = shell.page == AppPage.CHAT
     val sectionName = when (shell.page) {
         AppPage.GATEWAY -> gatewaySectionName
         AppPage.MORE -> moreSectionName
         else -> null
     }
+    val chatPage = shell.page == AppPage.CHAT
     val section = GatewaySection.entries.firstOrNull { it.name == sectionName }
+    val route = DashboardRoute(shell.page, section)
     val pageStates = rememberSaveableStateHolder()
     val running = gateway.phase == GatewayEngineController.Phase.RUNNING
     val active = stopping || gateway.phase in setOf(GatewayEngineController.Phase.STARTING,
@@ -150,8 +167,8 @@ fun Dashboard(
         if (shell.page == AppPage.MORE) moreSectionName = destination.name
         else gatewaySectionName = destination.name
     }
-    fun back() {
-        if (providerBusy) return
+    fun back(): Boolean {
+        if (providerBusy) return false
         when {
             shell.page == AppPage.GATEWAY && section != null -> gatewaySectionName = null
             shell.page == AppPage.MORE && section != null -> moreSectionName = null
@@ -160,6 +177,7 @@ fun Dashboard(
                 appShell.selectPage(AppPage.GATEWAY)
             }
         }
+        return true
     }
     LaunchedEffect(liveSession) { keysViewModel.attach(liveSession) }
     LaunchedEffect(clientReady, owner) {
@@ -168,8 +186,6 @@ fun Dashboard(
             usageViewModel.refresh(5)
         }
     }
-    BackHandler(enabled = section != null || shell.page != AppPage.GATEWAY) { back() }
-
     Scaffold(
         modifier = Modifier.fillMaxSize().imePadding(),
         containerColor = MaterialTheme.colorScheme.background,
@@ -250,165 +266,178 @@ fun Dashboard(
             }
         },
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding), contentAlignment = Alignment.TopCenter) {
-            pageStates.SaveableStateProvider(shell.page.name + "/" + (section?.name ?: "HOME")) {
-                if (chatPage) {
-                    val groups = remember(shell.models) { modelPickerGroupsFromCatalog(shell.models) }
-                    ChatPanel(
-                        viewModel = chatViewModel,
-                        modelGroups = groups,
-                        selectedModel = shell.selectedModel,
-                        onSelectModel = { id ->
-                            if (appShell.isConfirmedModel(id, catalogSession)) appShell.selectModel(id)
-                        },
-                        onSend = { model, expected ->
-                            if (appShell.state.value.selectedModel == model &&
-                                appShell.isConfirmedModel(model, expected)) {
-                                val profile = profileViewModel.state.value
-                                if (profile.storageError.isNotEmpty()) chatViewModel.profileUnavailable()
-                                else {
-                                    val options = cc.fplj.magpiemobile.core.ChatRequestOptions.fromProfile(profile.activeProfile)
-                                    chatViewModel.send(model, expectedSession = expected, requestOptions = options)
+        Box(Modifier.fillMaxSize().paperAtmosphere().padding(padding).consumeWindowInsets(padding), contentAlignment = Alignment.TopCenter) {
+            PageMotionHost(
+                targetState = route,
+                backTarget = dashboardBackTarget(route),
+                backEnabled = !imeVisible,
+                canNavigateBack = !providerBusy,
+                motion = ::dashboardMotion,
+                onBack = ::back,
+            ) { destination ->
+                val destinationSection = destination.section
+                val spaciousDestination = !compactHeight && destinationSection == null &&
+                    destination.page in setOf(AppPage.GATEWAY, AppPage.MORE)
+                pageStates.SaveableStateProvider(destination.saveableKey) {
+                    if (destination.page == AppPage.CHAT) {
+                        val groups = remember(shell.models) { modelPickerGroupsFromCatalog(shell.models) }
+                        ChatPanel(
+                            viewModel = chatViewModel,
+                            modelGroups = groups,
+                            selectedModel = shell.selectedModel,
+                            onSelectModel = { id ->
+                                if (appShell.isConfirmedModel(id, catalogSession)) appShell.selectModel(id)
+                            },
+                            onSend = { model, expected ->
+                                if (appShell.state.value.selectedModel == model &&
+                                    appShell.isConfirmedModel(model, expected)) {
+                                    val profile = profileViewModel.state.value
+                                    if (profile.storageError.isNotEmpty()) chatViewModel.profileUnavailable()
+                                    else {
+                                        val options = cc.fplj.magpiemobile.core.ChatRequestOptions.fromProfile(profile.activeProfile)
+                                        chatViewModel.send(model, expectedSession = expected, requestOptions = options)
+                                    }
+                                }
+                            },
+                            canConnect = catalogSession != null,
+                            catalogSession = catalogSession,
+                            providerBusy = providerBusy,
+                            onOpenGateway = { appShell.selectPage(AppPage.GATEWAY) },
+                            onOpenProviders = { appShell.selectPage(AppPage.PROVIDERS) },
+                            modifier = Modifier.widthIn(max = UiSpacing.contentWidth).fillMaxSize()
+                                .padding(horizontal = UiSpacing.medium, vertical = UiSpacing.small),
+                        )
+                    } else Column(
+                        Modifier.widthIn(max = UiSpacing.contentWidth).fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(
+                                horizontal = if (compactHeight) UiSpacing.medium else UiSpacing.card,
+                                vertical = if (compactHeight) UiSpacing.small else UiSpacing.large,
+                            ),
+                        verticalArrangement = Arrangement.spacedBy(
+                            if (compactHeight) UiSpacing.small else if (spaciousDestination) UiSpacing.section else UiSpacing.compactSection,
+                        ),
+                    ) {
+                        if (destinationSection != null) {
+                            if (destinationSection != GatewaySection.PLUGINS) PageHeading(destinationSection.title, destinationSection.detail)
+                            when (destinationSection) {
+                                GatewaySection.CONNECTION -> {
+                                    SectionCard("核心连接") {
+                                        Text(connection.message, style = MaterialTheme.typography.bodyMedium)
+                                        if (running && !connection.ready && connection.phase != NativeCoreSession.Phase.CONNECTING)
+                                            Button(onClick = onRetryCoreConnection) { Text("重新连接") }
+                                    }
+                                    GatewayEndpointCard(
+                                        running && !stopping,
+                                        clientReady,
+                                        liveSession?.let(NativeCoreSession::maskedGatewayKeyFor),
+                                        shell.selectedModel,
+                                        expectedSession = liveSession,
+                                    )
+                                }
+                                GatewaySection.KEYS -> GatewayKeysCard(clientReady, keysViewModel, visibleKeysState)
+                                GatewaySection.USAGE -> {
+                                    RecentRequestsCard(clientReady, usageViewModel, usageState)
+                                    UsageInsightsCard(clientReady, usageViewModel, usageState)
+                                    ModelSpeedsCard(usageState)
+                                }
+                                GatewaySection.ROUTING -> {
+                                    ModelRoutingCard(clientReady, routingViewModel, routingState)
+                                    KeyPoolingCard(clientReady, keyPoolViewModel, keyPoolState)
+                                }
+                                GatewaySection.MODELS -> {
+                                    ModelCatalogCard(catalogShell, clientReady, !chat.sending, appShell::refreshModels)
+                                    CatalogCard(usageState)
+                                }
+                                GatewaySection.PLUGINS -> {
+                                    PluginManagementPanel(officialPlugins, pluginsState, clientReady,
+                                        ::openBrowserEditor)
+                                }
+                                GatewaySection.SYSTEM -> {
+                                    SystemStabilityCard(stabilityViewModel, stabilityState)
+                                    DiagnosticsPanel(layout, gateway, clientReady)
                                 }
                             }
-                        },
-                        canConnect = catalogSession != null,
-                        catalogSession = catalogSession,
-                        providerBusy = providerBusy,
-                        onOpenGateway = { appShell.selectPage(AppPage.GATEWAY) },
-                        onOpenProviders = { appShell.selectPage(AppPage.PROVIDERS) },
-                        modifier = Modifier.widthIn(max = UiSpacing.contentWidth).fillMaxSize()
-                            .padding(horizontal = UiSpacing.medium, vertical = UiSpacing.small),
-                    )
-                } else Column(
-                    Modifier.widthIn(max = UiSpacing.contentWidth).fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = UiSpacing.medium, vertical = if (compactHeight) UiSpacing.small else UiSpacing.card),
-                    verticalArrangement = Arrangement.spacedBy(if (compactHeight) UiSpacing.small else UiSpacing.card),
-                ) {
-                    if (section != null) {
-                        if (section != GatewaySection.PLUGINS) PageHeading(section.title, section.detail)
-                        when (section) {
-                            GatewaySection.CONNECTION -> {
-                                SectionCard("核心连接") {
-                                    Text(connection.message, style = MaterialTheme.typography.bodyMedium)
-                                    if (running && !connection.ready && connection.phase != NativeCoreSession.Phase.CONNECTING)
-                                        Button(onClick = onRetryCoreConnection) { Text("重新连接") }
+                        } else when (destination.page) {
+                            AppPage.GATEWAY -> GatewayOverview(
+                                gateway, stopping, active, clientReady,
+                                if (catalogSession != null) shell.models.size else null,
+                                stabilityState, notificationNotice, onAllowNotifications,
+                                onStartGateway, onStopGateway, ::openSection,
+                                { appShell.selectPage(AppPage.PROVIDERS) }, { appShell.selectPage(AppPage.CHAT) },
+                            )
+                            AppPage.PROVIDERS -> {
+                                PageHeading("模型提供商", "管理连接与可用模型。", "CONNECTIONS / 02")
+                                EditorChoiceCard(clientReady && connection.webEditor && !providerBusy, externalState,
+                                    { appShell.selectPage(AppPage.PROVIDERS) }, ::openBrowserEditor)
+                                if (!clientReady) {
+                                    SectionCard("先连接本机网关") {
+                                        Text("启动网关并完成核心连接后，即可添加与编辑提供商。", style = MaterialTheme.typography.bodyMedium)
+                                        TextButton(onClick = { appShell.selectPage(AppPage.GATEWAY) }) { Text("前往网关") }
+                                    }
                                 }
-                                GatewayEndpointCard(
-                                    running && !stopping,
-                                    clientReady,
-                                    liveSession?.let(NativeCoreSession::maskedGatewayKeyFor),
-                                    shell.selectedModel,
-                                    expectedSession = liveSession,
+                                ProvidersPanel(enabled = clientReady, operationBusy = chat.sending,
+                                    onBusyChanged = { providerBusy = it }, onProvidersChanged = appShell::refreshModels,
+                                    externalRevision = externalState.returnRevision,
+                                    onExternalEditor = if (clientReady && connection.webEditor) ::openBrowserEditor else null)
+                            }
+                            AppPage.CHAT -> Unit // The conversation above owns its own scroll area.
+                            AppPage.MORE -> {
+                                PageHeading("按你的方式使用。", "模型、工具与本机设置，各有其位。", "WORKSPACE / 04")
+                                EditorChoiceCard(clientReady && connection.webEditor && !providerBusy, externalState,
+                                    { appShell.selectPage(AppPage.PROVIDERS) }, ::openBrowserEditor, nativeSelected = false)
+                                DestinationGroup("模型与工具", listOf(GatewaySection.MODELS, GatewaySection.PLUGINS), ::openSection)
+                                DestinationGroup("本机管理", listOf(GatewaySection.SYSTEM), ::openSection)
+                                PreferencesCard(shell, appShell)
+                                AppUpdateCard(
+                                    viewModel = appUpdateViewModel,
+                                    appIdleSnapshot = chat.ready && !chat.busy && !chat.sending &&
+                                        !shell.loadingModels && !providerBusy &&
+                                        !pluginsState.loading && !pluginsState.busy && !pluginsState.pending &&
+                                        !pluginsState.authBusy && pluginsState.authWorkers == 0 &&
+                                        !externalState.opening && !externalEditor.awaitingReturn && !keysState.loading &&
+                                        !usageState.loading && !usageState.insightsLoading,
+                                    appIdle = {
+                                        val currentChat = chatViewModel.state.value
+                                        val currentPlugins = officialPlugins.state.value
+                                        val currentUsage = usageViewModel.state.value
+                                        currentChat.ready && !currentChat.busy && !currentChat.sending &&
+                                            !appShell.state.value.loadingModels && !providerBusy &&
+                                            !currentPlugins.loading && !currentPlugins.busy && !currentPlugins.pending &&
+                                            !currentPlugins.authBusy && currentPlugins.authWorkers == 0 &&
+                                            !externalEditor.state.value.opening && !externalEditor.awaitingReturn &&
+                                            !keysViewModel.state.value.loading && !currentUsage.loading && !currentUsage.insightsLoading
+                                    },
+                                    onGateway = { appShell.selectPage(AppPage.GATEWAY) },
                                 )
                             }
-                            GatewaySection.KEYS -> GatewayKeysCard(clientReady, keysViewModel, visibleKeysState)
-                            GatewaySection.USAGE -> {
-                                RecentRequestsCard(clientReady, usageViewModel, usageState)
-                                UsageInsightsCard(clientReady, usageViewModel, usageState)
-                                ModelSpeedsCard(usageState)
-                            }
-                            GatewaySection.ROUTING -> {
-                                ModelRoutingCard(clientReady, routingViewModel, routingState)
-                                KeyPoolingCard(clientReady, keyPoolViewModel, keyPoolState)
-                            }
-                            GatewaySection.MODELS -> {
-                                ModelCatalogCard(catalogShell, clientReady, !chat.sending, appShell::refreshModels)
-                                CatalogCard(usageState)
-                            }
-                            GatewaySection.PLUGINS -> {
-                                PluginManagementPanel(officialPlugins, pluginsState, clientReady,
-                                    ::openBrowserEditor)
-                            }
-                            GatewaySection.SYSTEM -> {
-                                SystemStabilityCard(stabilityViewModel, stabilityState)
-                                DiagnosticsPanel(layout, gateway, clientReady)
-                            }
-                        }
-                    } else when (shell.page) {
-                        AppPage.GATEWAY -> GatewayOverview(
-                            gateway, stopping, active, clientReady,
-                            if (catalogSession != null) shell.models.size else null,
-                            stabilityState, notificationNotice, onAllowNotifications,
-                            onStartGateway, onStopGateway, ::openSection,
-                            { appShell.selectPage(AppPage.PROVIDERS) }, { appShell.selectPage(AppPage.CHAT) },
-                        )
-                        AppPage.PROVIDERS -> {
-                            PageHeading("模型提供商", "管理连接与可用模型。")
-                            EditorChoiceCard(clientReady && connection.webEditor && !providerBusy, externalState,
-                                { appShell.selectPage(AppPage.PROVIDERS) }, ::openBrowserEditor)
-                            if (!clientReady) {
-                                SectionCard("先连接本机网关") {
-                                    Text("启动网关并完成核心连接后，即可添加与编辑提供商。", style = MaterialTheme.typography.bodyMedium)
-                                    TextButton(onClick = { appShell.selectPage(AppPage.GATEWAY) }) { Text("前往网关") }
-                                }
-                            }
-                            ProvidersPanel(enabled = clientReady, operationBusy = chat.sending,
-                                onBusyChanged = { providerBusy = it }, onProvidersChanged = appShell::refreshModels,
-                                externalRevision = externalState.returnRevision,
-                                onExternalEditor = if (clientReady && connection.webEditor) ::openBrowserEditor else null)
-                        }
-                        AppPage.CHAT -> Unit // The conversation above owns its own scroll area.
-                        AppPage.MORE -> {
-                            PageHeading("按你的方式使用。", "模型、工具与本机设置，各有其位。", "WORKSPACE / 04")
-                            EditorChoiceCard(clientReady && connection.webEditor && !providerBusy, externalState,
-                                { appShell.selectPage(AppPage.PROVIDERS) }, ::openBrowserEditor, nativeSelected = false)
-                            Column(verticalArrangement = Arrangement.spacedBy(UiSpacing.small)) {
-                                listOf(GatewaySection.MODELS, GatewaySection.PLUGINS, GatewaySection.SYSTEM).forEach { destination ->
-                                    DestinationRow(destination.title, destination.detail, destination.symbol, { openSection(destination) })
-                                }
-                            }
-                            PreferencesCard(shell, appShell)
-                            AppUpdateCard(
-                                viewModel = appUpdateViewModel,
-                                appIdleSnapshot = chat.ready && !chat.busy && !chat.sending &&
-                                    !shell.loadingModels && !providerBusy &&
-                                    !pluginsState.loading && !pluginsState.busy && !pluginsState.pending &&
-                                    !pluginsState.authBusy && pluginsState.authWorkers == 0 &&
-                                    !externalState.opening && !externalEditor.awaitingReturn && !keysState.loading &&
-                                    !usageState.loading && !usageState.insightsLoading,
-                                appIdle = {
-                                    val currentChat = chatViewModel.state.value
-                                    val currentPlugins = officialPlugins.state.value
-                                    val currentUsage = usageViewModel.state.value
-                                    currentChat.ready && !currentChat.busy && !currentChat.sending &&
-                                        !appShell.state.value.loadingModels && !providerBusy &&
-                                        !currentPlugins.loading && !currentPlugins.busy && !currentPlugins.pending &&
-                                        !currentPlugins.authBusy && currentPlugins.authWorkers == 0 &&
-                                        !externalEditor.state.value.opening && !externalEditor.awaitingReturn &&
-                                        !keysViewModel.state.value.loading && !currentUsage.loading && !currentUsage.insightsLoading
-                                },
-                                onGateway = { appShell.selectPage(AppPage.GATEWAY) },
-                            )
                         }
                     }
                 }
             }
         }
     }
-    if (chatPage && chatSettings) {
-        Dialog(
-            onDismissRequest = { chatSettings = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
+    MotionDialog(
+        visible = chatPage && chatSettings,
+        onDismissRequest = { chatSettings = false },
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(
+            modifier = Modifier.padding(UiSpacing.medium).widthIn(max = UiSpacing.contentWidth)
+                .fillMaxWidth().fillMaxHeight(0.85f),
+            shape = MaterialTheme.shapes.large,
         ) {
-            Surface(
-                modifier = Modifier.padding(UiSpacing.medium).widthIn(max = UiSpacing.contentWidth)
-                    .fillMaxWidth().fillMaxHeight(0.85f),
-                shape = MaterialTheme.shapes.large,
-            ) {
-                Column(Modifier.padding(UiSpacing.medium)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("模型与对话配置", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                        TextButton(onClick = { chatSettings = false }) { Text("关闭") }
-                    }
-                    Column(
-                        modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(UiSpacing.medium),
-                    ) {
-                        ModelCatalogCard(catalogShell, clientReady, !chat.sending, appShell::refreshModels)
-                        ChatProfileCard(profileViewModel, profileState)
-                    }
+            Column(Modifier.padding(UiSpacing.medium)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("模型与对话配置", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    TextButton(onClick = { chatSettings = false }) { Text("关闭") }
+                }
+                Column(
+                    modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(UiSpacing.medium),
+                ) {
+                    ModelCatalogCard(catalogShell, clientReady, !chat.sending, appShell::refreshModels)
+                    ChatProfileCard(profileViewModel, profileState)
                 }
             }
         }

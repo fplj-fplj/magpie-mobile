@@ -9,15 +9,19 @@ import android.view.ViewGroup
 import android.view.Window
 import android.view.WindowManager
 import androidx.activity.ComponentDialog
-import androidx.activity.OnBackPressedCallback
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -25,18 +29,26 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCompositionContext
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.platform.AbstractComposeView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.dialog
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -46,7 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import cc.fplj.magpiemobile.theme.UiSpacing
-import androidx.lifecycle.findViewTreeLifecycleOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.findViewTreeViewModelStoreOwner
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
@@ -63,7 +75,7 @@ fun SectionCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     ContentCard(modifier) {
-        Text(title, style = MaterialTheme.typography.titleLarge)
+        Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
         content()
     }
 }
@@ -76,7 +88,7 @@ internal fun ContentCard(
     Card(
         modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(UiSpacing.hairline, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(Modifier.padding(UiSpacing.card), verticalArrangement = Arrangement.spacedBy(UiSpacing.small)) {
             content()
@@ -86,68 +98,133 @@ internal fun ContentCard(
 
 @Composable
 internal fun PageHeading(title: String, description: String, eyebrow: String? = null) {
-    Column(verticalArrangement = Arrangement.spacedBy(UiSpacing.small)) {
-        eyebrow?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        Text(title, style = MaterialTheme.typography.headlineLarge, modifier = Modifier.semantics { heading() })
-        Text(description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = UiSpacing.small),
+        verticalArrangement = Arrangement.spacedBy(UiSpacing.medium),
+    ) {
+        eyebrow?.let {
+            Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+        }
+        Text(
+            title,
+            style = MaterialTheme.typography.displaySmall,
+            modifier = Modifier.widthIn(max = UiSpacing.proseWidth).semantics { heading() },
+        )
+        Text(
+            description,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.widthIn(max = UiSpacing.proseWidth),
+        )
+        Box(Modifier.size(width = UiSpacing.large, height = UiSpacing.hairline).background(MaterialTheme.colorScheme.primary))
     }
 }
 
 @Composable
 internal fun EmptyState(title: String, description: String) {
     Column(
-        Modifier.fillMaxWidth().padding(vertical = UiSpacing.large),
-        verticalArrangement = Arrangement.spacedBy(UiSpacing.small),
+        Modifier.fillMaxWidth().padding(vertical = UiSpacing.large, horizontal = UiSpacing.small),
+        verticalArrangement = Arrangement.spacedBy(UiSpacing.medium),
     ) {
-        Text(title, style = MaterialTheme.typography.headlineSmall)
-        Text(description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
+        Text(
+            description,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.widthIn(max = UiSpacing.proseWidth),
+        )
+    }
+}
+
+@Composable
+internal fun Modifier.paperAtmosphere(): Modifier {
+    val accent = MaterialTheme.colorScheme.primary
+    return drawBehind {
+        drawRect(
+            Brush.radialGradient(
+                colors = listOf(accent.copy(alpha = 0.06f), accent.copy(alpha = 0f)),
+                center = Offset(size.width * 0.1f, 0f),
+                radius = maxOf(size.width, size.height) * 0.8f,
+            ),
+        )
     }
 }
 
 /** Full-screen dialogs draw edge to edge; keep system bar icons readable in either theme. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun FullScreenDialog(
-    onDismissRequest: () -> Unit,
+    visible: Boolean = true,
+    dismissEnabled: Boolean = true,
+    onDismissRequest: () -> Boolean,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
     val sourceView = LocalView.current
     val parentComposition = rememberCompositionContext()
+    val latestVisible = rememberUpdatedState(visible)
+    val latestDismissEnabled = rememberUpdatedState(dismissEnabled)
     val latestDismiss = rememberUpdatedState(onDismissRequest)
     val latestContent = rememberUpdatedState(content)
-    val lifecycleOwner = sourceView.findViewTreeLifecycleOwner()
+    val dialogImeVisible = remember(context, sourceView) { mutableStateOf(false) }
     val viewModelStoreOwner = sourceView.findViewTreeViewModelStoreOwner()
     val savedStateRegistryOwner = sourceView.findViewTreeSavedStateRegistryOwner()
+    var windowVisible by remember(context, sourceView) { mutableStateOf(visible) }
+    LaunchedEffect(visible) {
+        if (visible) windowVisible = true
+    }
+    if (!windowVisible) return
 
     val dialog = remember(
         context,
         sourceView,
         parentComposition,
-        lifecycleOwner,
         viewModelStoreOwner,
         savedStateRegistryOwner,
     ) {
         MagpieFullScreenDialog(
             context = context,
-            onDismissRequest = { latestDismiss.value() },
+            onDismissRequest = {
+                if (!dialogImeVisible.value && latestVisible.value && latestDismissEnabled.value) latestDismiss.value()
+            },
         ).also { dialog ->
             val composeHost = FullScreenDialogComposeView(
                 context = dialog.context,
                 window = checkNotNull(dialog.window),
             ).apply {
                 id = View.generateViewId()
-                setViewTreeLifecycleOwner(lifecycleOwner)
+                setViewTreeLifecycleOwner(dialog)
                 setViewTreeViewModelStoreOwner(viewModelStoreOwner)
                 setViewTreeSavedStateRegistryOwner(savedStateRegistryOwner)
                 setParentCompositionContext(parentComposition)
                 setDialogContent {
-                    FullScreenDialogSystemBars()
-                    Box(
-                        Modifier
-                            .fillMaxSize()
-                            .semantics { this.dialog() },
+                    CompositionLocalProvider(
+                        LocalOnBackPressedDispatcherOwner provides dialog,
+                        LocalLifecycleOwner provides dialog,
                     ) {
-                        latestContent.value()
+                        FullScreenDialogSystemBars()
+                        SideEffect { dialogImeVisible.value = WindowInsets.isImeVisible }
+                        PageMotionHost(
+                            targetState = latestVisible.value,
+                            backTarget = false,
+                            backEnabled = !WindowInsets.isImeVisible,
+                            canNavigateBack = latestDismissEnabled.value,
+                            initialState = false,
+                            modifier = Modifier.fillMaxSize(),
+                            motion = { _, entering ->
+                                if (entering) PageMotionDirection.DialogEnter else PageMotionDirection.DialogExit
+                            },
+                            onBack = { latestDismiss.value() },
+                            onSettled = { showing ->
+                                if (!showing && !latestVisible.value) windowVisible = false
+                            },
+                        ) { showing ->
+                            if (showing) Box(
+                                Modifier.fillMaxSize().semantics { this.dialog() },
+                            ) {
+                                latestContent.value()
+                            }
+                        }
                     }
                 }
             }
@@ -188,17 +265,6 @@ private class MagpieFullScreenDialog(
     private val onDismissRequest: () -> Unit,
 ) : ComponentDialog(context, R.style.MagpieFullScreenDialog) {
     lateinit var composeHost: FullScreenDialogComposeView
-
-    init {
-        onBackPressedDispatcher.addCallback(
-            this,
-            object : OnBackPressedCallback(true) {
-                override fun handleOnBackPressed() {
-                    onDismissRequest()
-                }
-            },
-        )
-    }
 
     override fun cancel() {
         onDismissRequest()
@@ -266,7 +332,7 @@ internal fun FullScreenDialogSystemBars() {
     }
 }
 
-private fun View.findDialogWindow(): Window? {
+internal fun View.findDialogWindow(): Window? {
     var current: View? = this
     while (current != null) {
         if (current is DialogWindowProvider) return current.window

@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -19,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -31,7 +29,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
@@ -58,28 +55,30 @@ internal fun ProviderRow(
         onClick = onClick,
         enabled = enabled,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = MaterialTheme.shapes.extraLarge,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shape = MaterialTheme.shapes.medium,
+        border = BorderStroke(UiSpacing.hairline, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("provider-row:${provider.id}")
             .semantics { testTagsAsResourceId = true },
     ) {
-        Column {
+        Column(
+            Modifier.padding(UiSpacing.card),
+            verticalArrangement = Arrangement.spacedBy(UiSpacing.medium),
+        ) {
             Row(
-                Modifier.padding(horizontal = UiSpacing.medium, vertical = 18.dp),
                 horizontalArrangement = Arrangement.spacedBy(UiSpacing.medium),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ProviderAvatar(provider.name, 48.dp)
+                ProviderAvatar(provider.name, UiSpacing.featureIcon)
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(UiSpacing.tiny),
                 ) {
                     Text(
                         provider.name,
                         style = MaterialTheme.typography.titleLarge,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
@@ -93,50 +92,49 @@ internal fun ProviderRow(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(UiSpacing.small),
-                        verticalArrangement = Arrangement.spacedBy(UiSpacing.tiny),
-                    ) {
-                        ProviderTag(
-                            when {
-                                provider.off -> "已停用"
-                                provider.noModels -> "模型已禁用"
-                                !provider.ready -> "未就绪"
-                                else -> "已启用"
-                            },
-                            tone = if (provider.off || provider.noModels || !provider.ready) ProviderTagTone.Warning
-                            else ProviderTagTone.Success,
-                        )
-                        ProviderTag(
-                            "启用 ${savedEnabledProviderModelIds(provider).size} / 目录 ${provider.models.size}",
-                            tone = ProviderTagTone.Info,
-                        )
-                    }
                 }
                 AppIcon(AppSymbol.NEXT, description = null)
             }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(UiSpacing.small),
+                verticalArrangement = Arrangement.spacedBy(UiSpacing.tiny),
+            ) {
+                ProviderTag(
+                    when {
+                        provider.off -> "已停用"
+                        provider.noModels -> "模型已禁用"
+                        !provider.ready -> "未就绪"
+                        else -> "已启用"
+                    },
+                    tone = if (provider.off || provider.noModels || !provider.ready) ProviderTagTone.Warning
+                    else ProviderTagTone.Success,
+                )
+                ProviderTag(
+                    "启用 ${savedEnabledProviderModelIds(provider).size} / 目录 ${provider.models.size}",
+                    tone = ProviderTagTone.Info,
+                )
+            }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = UiSpacing.medium, vertical = 12.dp),
+                Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(UiSpacing.medium),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AppIcon(AppSymbol.MODELS, description = null)
-                Text(
-                    if (provider.editable) "配置连接与模型" else "转到浏览器配置",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                Spacer(Modifier.weight(1f))
-                Text(
-                    provider.id,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        if (provider.editable) "配置连接与模型" else "转到浏览器配置",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        provider.id,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
@@ -166,19 +164,20 @@ internal enum class ProviderTagTone { Success, Info, Warning, Neutral }
 @Composable
 internal fun ProviderTag(text: String, tone: ProviderTagTone = ProviderTagTone.Neutral) {
     val color = when (tone) {
-        ProviderTagTone.Success -> MaterialTheme.colorScheme.secondaryContainer
-        ProviderTagTone.Info -> MaterialTheme.colorScheme.primaryContainer
+        ProviderTagTone.Success -> MaterialTheme.colorScheme.primaryContainer
+        ProviderTagTone.Info -> MaterialTheme.colorScheme.surfaceContainerHigh
         ProviderTagTone.Warning -> MaterialTheme.colorScheme.errorContainer
         ProviderTagTone.Neutral -> MaterialTheme.colorScheme.surfaceContainerHighest
     }
     val content = when (tone) {
         ProviderTagTone.Warning -> MaterialTheme.colorScheme.onErrorContainer
+        ProviderTagTone.Success -> MaterialTheme.colorScheme.onPrimaryContainer
         else -> MaterialTheme.colorScheme.onSurface
     }
     Surface(shape = MaterialTheme.shapes.small, color = color, contentColor = content) {
         Text(
             text,
-            Modifier.padding(horizontal = UiSpacing.small, vertical = 3.dp),
+            Modifier.padding(horizontal = UiSpacing.small, vertical = UiSpacing.tiny),
             style = MaterialTheme.typography.labelSmall,
         )
     }
@@ -234,7 +233,7 @@ internal fun ProviderAddSheet(
             Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(start = UiSpacing.medium, end = UiSpacing.medium, bottom = UiSpacing.large),
+                .padding(start = UiSpacing.card, end = UiSpacing.card, bottom = UiSpacing.large),
             verticalArrangement = Arrangement.spacedBy(UiSpacing.small),
         ) {
             Text("添加提供商", style = MaterialTheme.typography.headlineSmall)
@@ -245,14 +244,15 @@ internal fun ProviderAddSheet(
                 modifier = Modifier.padding(bottom = UiSpacing.small),
             )
             Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                shape = MaterialTheme.shapes.extraLarge,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                shape = MaterialTheme.shapes.medium,
+                border = BorderStroke(UiSpacing.hairline, MaterialTheme.colorScheme.outlineVariant),
             ) {
                 Column {
                     providerAddTemplates.forEachIndexed { index, template ->
                         if (index > 0) {
                             HorizontalDivider(
-                                modifier = Modifier.padding(start = 72.dp),
+                                modifier = Modifier.padding(horizontal = UiSpacing.medium),
                                 color = MaterialTheme.colorScheme.outlineVariant,
                             )
                         }
@@ -260,14 +260,15 @@ internal fun ProviderAddSheet(
                             Modifier
                                 .fillMaxWidth()
                                 .clickable { onSelect(template) }
-                                .padding(horizontal = UiSpacing.medium, vertical = 14.dp),
+                                .heightIn(min = UiSpacing.touch)
+                                .padding(UiSpacing.medium),
                             horizontalArrangement = Arrangement.spacedBy(UiSpacing.medium),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             ProviderAvatar(template.name)
                             Column(
                                 Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                verticalArrangement = Arrangement.spacedBy(UiSpacing.tiny),
                             ) {
                                 Text(template.name, style = MaterialTheme.typography.titleMedium)
                                 Text(
@@ -292,39 +293,34 @@ internal fun ProviderEditorTabs(
     modifier: Modifier = Modifier,
 ) {
     val labels = listOf("配置", "模型", "高级")
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = CircleShape,
+    Row(
+        modifier = modifier.fillMaxWidth().selectableGroup(),
     ) {
-        Row(
-            Modifier.padding(4.dp).selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            labels.forEachIndexed { index, label ->
-                val active = index == selected
-                Surface(
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = UiSpacing.touch)
-                        .selectable(
-                            selected = active,
-                            role = Role.Tab,
-                            onClick = { onSelect(index) },
-                        ),
-                    shape = CircleShape,
+        labels.forEachIndexed { index, label ->
+            val active = index == selected
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = UiSpacing.touch)
+                    .selectable(
+                        selected = active,
+                        role = Role.Tab,
+                        onClick = { onSelect(index) },
+                    ),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    label,
+                    modifier = Modifier.padding(vertical = UiSpacing.inset),
+                    style = MaterialTheme.typography.labelLarge,
                     color = if (active) MaterialTheme.colorScheme.primary
-                    else Color.Transparent,
-                    contentColor = if (active) MaterialTheme.colorScheme.onPrimary
                     else MaterialTheme.colorScheme.onSurfaceVariant,
-                ) {
-                    Text(
-                        label,
-                        modifier = Modifier.padding(vertical = 10.dp),
-                        style = MaterialTheme.typography.labelLarge,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    )
-                }
+                )
+                HorizontalDivider(
+                    thickness = UiSpacing.hairline * 2,
+                    color = if (active) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.outlineVariant,
+                )
             }
         }
     }
@@ -338,15 +334,16 @@ internal fun ProviderFormGroup(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = MaterialTheme.shapes.medium,
+        border = BorderStroke(UiSpacing.hairline, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(
             Modifier.padding(UiSpacing.medium),
             verticalArrangement = Arrangement.spacedBy(UiSpacing.medium),
         ) {
             title?.let {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(UiSpacing.tiny)) {
                     Text(it, style = MaterialTheme.typography.titleMedium)
                     supporting?.let { hint ->
                         Text(
@@ -373,19 +370,20 @@ internal fun ProviderSwitchRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = UiSpacing.touch)
             .toggleable(
                 value = checked,
                 enabled = enabled,
                 role = Role.Switch,
                 onValueChange = onCheckedChange,
             )
-            .padding(vertical = 2.dp),
+            .padding(vertical = UiSpacing.tiny),
         horizontalArrangement = Arrangement.spacedBy(UiSpacing.medium),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(
             Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(UiSpacing.tiny),
         ) {
             Text(title, style = MaterialTheme.typography.titleSmall)
             Text(

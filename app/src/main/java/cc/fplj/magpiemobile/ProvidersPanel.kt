@@ -5,7 +5,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.Saver
@@ -439,12 +438,11 @@ fun ProvidersPanel(
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(UiSpacing.medium)) {
-        Row(
+        Column(
             Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.spacedBy(UiSpacing.small),
         ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(UiSpacing.tiny)) {
                 Text("你的提供商", style = MaterialTheme.typography.titleLarge)
                 Text(
                     "管理连接、凭据与可用模型",
@@ -482,7 +480,7 @@ fun ProvidersPanel(
             value = search,
             onValueChange = { search = it },
             singleLine = true,
-            shape = CircleShape,
+            shape = MaterialTheme.shapes.small,
             placeholder = { Text("搜索提供商") },
             leadingIcon = { AppIcon(AppSymbol.SEARCH, description = null) },
             trailingIcon = {
@@ -491,8 +489,8 @@ fun ProvidersPanel(
                 }
             },
             colors = OutlinedTextFieldDefaults.colors(
-                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             ),
             modifier = Modifier.fillMaxWidth(),
         )
@@ -545,7 +543,9 @@ fun ProvidersPanel(
             newProvider(template.id, template.name, template.baseUrl)
         },
     )
-    if (open) FullScreenDialog(onDismissRequest = { if (!busy) close() }) {
+    FullScreenDialog(visible = open, dismissEnabled = !busy, onDismissRequest = {
+        if (busy) false else { close(); true }
+    }) {
         Surface(
             Modifier
                 .fillMaxSize()
