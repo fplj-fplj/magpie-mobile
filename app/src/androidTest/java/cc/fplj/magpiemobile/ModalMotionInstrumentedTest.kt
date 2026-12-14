@@ -208,7 +208,7 @@ class ModalMotionInstrumentedTest {
             val focusedView = window?.currentFocus
             focusedView?.clearFocus()
             val token = focusedView?.windowToken
-                ?: window?.decorView?.windowToken
+                ?: window?.window?.decorView?.windowToken
                 ?: compose.activity.window.decorView.windowToken
             (compose.activity.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
                 .hideSoftInputFromWindow(token, 0)
