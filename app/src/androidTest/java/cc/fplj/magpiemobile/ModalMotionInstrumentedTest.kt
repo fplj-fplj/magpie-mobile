@@ -1,6 +1,8 @@
 package cc.fplj.magpiemobile
 
 import android.app.Dialog
+import android.content.Context
+import android.view.inputmethod.InputMethodManager
 import androidx.activity.BackEventCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
@@ -193,9 +195,24 @@ class ModalMotionInstrumentedTest {
     }
 
     private fun startBack(fixture: ModalFixtureState, progress: Float) {
+        hideIme(fixture)
         compose.runOnUiThread { dispatcher(fixture).dispatchOnBackStarted(backEvent(0f)) }
         compose.waitForIdle()
         compose.runOnUiThread { dispatcher(fixture).dispatchOnBackProgressed(backEvent(progress)) }
+        compose.waitForIdle()
+    }
+
+    private fun hideIme(fixture: ModalFixtureState) {
+        compose.runOnUiThread {
+            val window = fixture.window.get()
+            val focusedView = window?.currentFocus
+            focusedView?.clearFocus()
+            val token = focusedView?.windowToken
+                ?: window?.decorView?.windowToken
+                ?: compose.activity.window.decorView.windowToken
+            (compose.activity.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
+                .hideSoftInputFromWindow(token, 0)
+        }
         compose.waitForIdle()
     }
 
