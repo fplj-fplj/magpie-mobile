@@ -203,11 +203,12 @@ internal fun FullScreenDialog(
                         LocalLifecycleOwner provides dialog,
                     ) {
                         FullScreenDialogSystemBars()
-                        SideEffect { dialogImeVisible.value = WindowInsets.isImeVisible }
+                        val imeVisible = WindowInsets.isImeVisible
+                        SideEffect { dialogImeVisible.value = imeVisible }
                         PageMotionHost(
                             targetState = latestVisible.value,
                             backTarget = false,
-                            backEnabled = !WindowInsets.isImeVisible,
+                            backEnabled = !imeVisible,
                             canNavigateBack = latestDismissEnabled.value,
                             initialState = false,
                             modifier = Modifier.fillMaxSize(),
