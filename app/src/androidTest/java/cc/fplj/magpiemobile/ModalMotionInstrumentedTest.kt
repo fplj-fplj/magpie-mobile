@@ -25,11 +25,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
@@ -67,16 +64,16 @@ class ModalMotionInstrumentedTest {
         val fixture = showModal(fullScreen = true)
         assertIndependentWindow(fixture)
         compose.onNodeWithTag("modal-draft").performTextReplacement("full-screen unsaved draft")
-        val originalY = fixture.position.get().y
+        val originalY = modalSurfaceTop()
 
         startBack(fixture, progress = 0.6f)
-        assertTrue("The dialog content follows its own back gesture", fixture.position.get().y > originalY)
+        assertTrue("The dialog content follows its own back gesture", modalSurfaceTop() > originalY)
         compose.runOnUiThread { dispatcher(fixture).dispatchOnBackCancelled() }
         compose.waitForIdle()
 
         assertEquals(0, fixture.dismissAttempts.get())
         assertEquals(0, fixture.outerBacks.get())
-        assertEquals(originalY, fixture.position.get().y, 1f)
+        assertEquals(originalY, modalSurfaceTop(), 1f)
         compose.onNodeWithTag("modal-draft").assertTextEquals("full-screen unsaved draft")
         compose.onNodeWithTag("modal-action").performClick()
         assertEquals(1, fixture.actions.get())
@@ -89,16 +86,16 @@ class ModalMotionInstrumentedTest {
         val fixture = showModal(fullScreen = false)
         assertIndependentWindow(fixture)
         compose.onNodeWithTag("modal-draft").performTextReplacement("floating unsaved draft")
-        val originalY = fixture.position.get().y
+        val originalY = modalSurfaceTop()
 
         startBack(fixture, progress = 0.6f)
-        assertTrue("The floating content follows its own back gesture", fixture.position.get().y > originalY)
+        assertTrue("The floating content follows its own back gesture", modalSurfaceTop() > originalY)
         compose.runOnUiThread { dispatcher(fixture).dispatchOnBackCancelled() }
         compose.waitForIdle()
 
         assertEquals(0, fixture.dismissAttempts.get())
         assertEquals(0, fixture.outerBacks.get())
-        assertEquals(originalY, fixture.position.get().y, 1f)
+        assertEquals(originalY, modalSurfaceTop(), 1f)
         compose.onNodeWithTag("modal-draft").assertTextEquals("floating unsaved draft")
         compose.onNodeWithTag("modal-action").performClick()
         assertEquals(1, fixture.actions.get())
@@ -243,6 +240,9 @@ class ModalMotionInstrumentedTest {
     private fun dispatcher(fixture: ModalFixtureState): OnBackPressedDispatcher =
         checkNotNull(fixture.dispatcher.get())
 
+    private fun modalSurfaceTop(): Float =
+        compose.onNodeWithTag("modal-surface").fetchSemanticsNode().boundsInRoot.top
+
     private fun backEvent(progress: Float) = BackEventCompat(
         touchX = 0f,
         touchY = 120f,
@@ -265,8 +265,7 @@ private fun ModalTestContent(fixture: ModalFixtureState, fullScreen: Boolean) {
     }
     Surface(
         modifier = (if (fullScreen) Modifier.fillMaxSize() else Modifier.size(300.dp, 260.dp))
-            .testTag("modal-surface")
-            .onGloballyPositioned { fixture.position.set(it.positionInWindow()) },
+            .testTag("modal-surface"),
     ) {
         Column(Modifier.padding(24.dp)) {
             var draft by remember { mutableStateOf("initial draft") }
@@ -296,7 +295,6 @@ private class ModalFixtureState {
     val dispatcher = AtomicReference<OnBackPressedDispatcher?>(null)
     val lifecycleOwner = AtomicReference<LifecycleOwner?>(null)
     val window = AtomicReference<Dialog?>(null)
-    val position = AtomicReference(Offset.Zero)
     val focusManager = AtomicReference<FocusManager?>(null)
 
     fun requestDismiss(): Boolean {
