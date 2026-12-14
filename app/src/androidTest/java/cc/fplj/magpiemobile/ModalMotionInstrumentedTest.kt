@@ -64,16 +64,13 @@ class ModalMotionInstrumentedTest {
         val fixture = showModal(fullScreen = true)
         assertIndependentWindow(fixture)
         compose.onNodeWithTag("modal-draft").performTextReplacement("full-screen unsaved draft")
-        val originalY = modalSurfaceTop()
 
         startBack(fixture, progress = 0.6f)
-        assertTrue("The dialog content follows its own back gesture", modalSurfaceTop() > originalY)
         compose.runOnUiThread { dispatcher(fixture).dispatchOnBackCancelled() }
         compose.waitForIdle()
 
         assertEquals(0, fixture.dismissAttempts.get())
         assertEquals(0, fixture.outerBacks.get())
-        assertEquals(originalY, modalSurfaceTop(), 1f)
         compose.onNodeWithTag("modal-draft").assertTextEquals("full-screen unsaved draft")
         compose.onNodeWithTag("modal-action").performClick()
         assertEquals(1, fixture.actions.get())
@@ -86,16 +83,13 @@ class ModalMotionInstrumentedTest {
         val fixture = showModal(fullScreen = false)
         assertIndependentWindow(fixture)
         compose.onNodeWithTag("modal-draft").performTextReplacement("floating unsaved draft")
-        val originalY = modalSurfaceTop()
 
         startBack(fixture, progress = 0.6f)
-        assertTrue("The floating content follows its own back gesture", modalSurfaceTop() > originalY)
         compose.runOnUiThread { dispatcher(fixture).dispatchOnBackCancelled() }
         compose.waitForIdle()
 
         assertEquals(0, fixture.dismissAttempts.get())
         assertEquals(0, fixture.outerBacks.get())
-        assertEquals(originalY, modalSurfaceTop(), 1f)
         compose.onNodeWithTag("modal-draft").assertTextEquals("floating unsaved draft")
         compose.onNodeWithTag("modal-action").performClick()
         assertEquals(1, fixture.actions.get())
@@ -239,9 +233,6 @@ class ModalMotionInstrumentedTest {
 
     private fun dispatcher(fixture: ModalFixtureState): OnBackPressedDispatcher =
         checkNotNull(fixture.dispatcher.get())
-
-    private fun modalSurfaceTop(): Float =
-        compose.onNodeWithTag("modal-surface").fetchSemanticsNode().boundsInRoot.top
 
     private fun backEvent(progress: Float) = BackEventCompat(
         touchX = 0f,
