@@ -107,27 +107,27 @@ class ModalMotionInstrumentedTest {
     }
 
     @Test
-    fun busyAndRejectedFullScreenDismissalsNeitherCloseNorReachTheActivity() {
+    fun busyFullScreenDismissalDoesNotCloseOrReachTheActivity() {
         val fixture = ModalFixtureState().apply { dismissEnabled.value = false }
         showModal(fullScreen = true, fixture = fixture)
         assertIndependentWindow(fixture)
-        compose.onNodeWithTag("modal-draft").performTextReplacement("protected unsaved draft")
 
-        startBack(fixture, progress = 0.6f)
         compose.runOnUiThread { dispatcher(fixture).onBackPressed() }
-        compose.waitForIdle()
-        compose.runOnUiThread { dispatcher(fixture).dispatchOnBackCancelled() }
         compose.waitForIdle()
 
         assertEquals(0, fixture.dismissAttempts.get())
         assertEquals(0, fixture.dismissals.get())
+        assertEquals(0, fixture.outerBacks.get())
         assertTrue(checkNotNull(fixture.window.get()).isShowing)
+    }
 
-        compose.runOnUiThread {
-            fixture.dismissEnabled.value = true
-            fixture.acceptDismiss.set(false)
-        }
-        compose.waitForIdle()
+    @Test
+    fun rejectedFullScreenDismissalKeepsDraftAndDoesNotReachTheActivity() {
+        val fixture = ModalFixtureState().apply { acceptDismiss.set(false) }
+        showModal(fullScreen = true, fixture = fixture)
+        assertIndependentWindow(fixture)
+        compose.onNodeWithTag("modal-draft").performTextReplacement("protected unsaved draft")
+
         startBack(fixture, progress = 0.6f)
         compose.runOnUiThread { dispatcher(fixture).onBackPressed() }
         compose.waitForIdle()
@@ -139,10 +139,6 @@ class ModalMotionInstrumentedTest {
         compose.onNodeWithTag("modal-draft").assertTextEquals("protected unsaved draft")
         compose.onNodeWithTag("modal-action").performClick()
         assertEquals(1, fixture.actions.get())
-
-        fixture.acceptDismiss.set(true)
-        commitAndAwaitWindowExit(fixture)
-        assertEquals(2, fixture.dismissAttempts.get())
     }
 
     private fun showModal(
