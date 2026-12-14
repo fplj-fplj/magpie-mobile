@@ -116,6 +116,8 @@ class ModalMotionInstrumentedTest {
         startBack(fixture, progress = 0.6f)
         compose.runOnUiThread { dispatcher(fixture).onBackPressed() }
         compose.waitForIdle()
+        compose.runOnUiThread { dispatcher(fixture).dispatchOnBackCancelled() }
+        compose.waitForIdle()
 
         assertEquals(0, fixture.dismissAttempts.get())
         assertEquals(0, fixture.dismissals.get())
