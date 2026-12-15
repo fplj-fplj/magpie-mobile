@@ -565,19 +565,29 @@ def merge_android_lan_guard(ours: str, theirs: str) -> str | None:
         return None
     indent = re.match(r"^[ \t]*", first_line).group(0)
 
-    if (
-        "!mobilepolicy.Enabled && remote && corsPreflight(r)" in ours_text
-        and "remote && (joinPageOpen(r) || joinAsked(r))" in ours_text
-        and "remote && artifactPageAsked(r)" in ours_text
-        and "!mobilepolicy.Enabled && remote && proveAsked(r)" in ours_text
-        and "if remote && keyless(r) {" in theirs_text
-        and "if !remote && !wslKeyed && KeyHere() {" in theirs_text
-        and "if r2, ok := localKeyed(r); ok {" in theirs_text
-        and "if keylessHere(r) {" in theirs_text
-    ):
+    remote_policy_matches = all(
+        marker in ours_text
+        for marker in (
+            "!mobilepolicy.Enabled && remote && corsPreflight(r)",
+            "remote && (joinPageOpen(r) || joinAsked(r))",
+            "remote && artifactPageAsked(r)",
+            "!mobilepolicy.Enabled && remote && proveAsked(r)",
+        )
+    ) and all(
+        marker in theirs_text
+        for marker in (
+            "if remote && keyless(r) {",
+            "if !remote && !wslKeyed && KeyHere() {",
+            "if r2, ok := localKeyed(r); ok {",
+            "if keylessHere(r) {",
+        )
+    )
+    if remote_policy_matches:
+        progress("Android LAN remote-keyless conflict matched")
         remote_keyless = "if remote && keyless(r) {"
         local_key = "if !remote && !wslKeyed && KeyHere() {"
         if theirs_text.count(remote_keyless) != 1 or theirs_text.count(local_key) != 1:
+            progress("Android LAN remote-keyless conflict had unexpected duplicate paths")
             return None
         merged = theirs_text.replace(
             remote_keyless,
@@ -597,8 +607,15 @@ def merge_android_lan_guard(ours: str, theirs: str) -> str | None:
         and "keyedFrom(r)" in theirs_text
         and ours_text.count(managed_key) == 1
     ):
+        progress("Android LAN caller-guard conflict matched")
         merged = ours_text.replace(managed_key, "(local(r) || keyedFrom(r))", 1)
         return textwrap.indent(merged, indent) + "\n"
+    progress(
+        "Android LAN conflict did not match recognized request-policy shapes "
+        f"(remote_policy={remote_policy_matches}, "
+        f"mobile_identity={'mobileAuthenticated{}' in ours_text}, "
+        f"remote_keyed={managed_key in ours_text}, tunnel_keyed={'keyedFrom(r)' in theirs_text})"
+    )
     return None
 
 
@@ -651,6 +668,7 @@ return &on, why'''
         and "settings.Shared().GatewayMode" in ours
         and "agentsHereKept()" in ours
     ):
+        progress("Android gateway own-sessions policy conflict matched")
         return indent + "on := gatewayModeKept()\n"
 
     ours_assignment = next((line.strip() for line in ours.splitlines() if re.match(r"\s*on\s*=", line)), "")
