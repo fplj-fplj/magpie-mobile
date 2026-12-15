@@ -204,7 +204,8 @@ jobs:
           gh workflow run validate.yml --ref "$branch"
           gh workflow run build.yml --ref "$branch" \
             -f publish_release=false \
-            -f latest_mode=keep-current
+            -f latest_mode=keep-current \
+            -f prerelease=false
           printf 'Validation and signed-build dispatched for `%s`; release publication remains skipped.\n' "$branch" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Report an already-current lock

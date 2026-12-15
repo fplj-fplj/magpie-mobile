@@ -28,6 +28,11 @@ on:
           - auto
           - latest
           - keep-current
+      prerelease:
+        description: Publish this release as a GitHub prerelease
+        required: true
+        default: false
+        type: boolean
 
 concurrency:
   group: magpie-mobile-${{ github.ref }}
@@ -219,6 +224,7 @@ jobs:
           VALIDATION_RUN_ID: ${{ steps.validation.outputs.run_id }}
           VALIDATION_ATTEMPT: ${{ steps.validation.outputs.attempt }}
           LATEST_MODE: ${{ inputs.latest_mode }}
+          PRERELEASE: ${{ inputs.prerelease }}
         run: |
           set -euo pipefail
           version_name=$(grep -E 'versionName\s*=\s*' app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/')
@@ -238,6 +244,7 @@ jobs:
             "$package_name" "$version_name" "$version_code" "$core_version" "$upstream_tag" "$upstream_revision" "$GITHUB_SHA" "$upstream_repository" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > build-info.txt
           printf 'Core: %s (nogui,androidhost; official plugins)\n' "$core_version" >> build-info.txt
           printf 'Latest mode: %s\n' "$LATEST_MODE" >> build-info.txt
+          printf 'Prerelease: %s\n' "$PRERELEASE" >> build-info.txt
           cat release-artifacts/build-tmp/mobile-core.sha256 release-artifacts/build-tmp/apk-signature.txt >> build-info.txt
           printf 'Validation: %s\nValidation attempt: %s (regression and runtime-emulator completed successfully)\n' "$VALIDATION_URL" "$VALIDATION_ATTEMPT" >> build-info.txt
           notes_file="release-artifacts/release-notes.md"
@@ -254,6 +261,13 @@ jobs:
             keep-current) latest_args+=(--no-make-latest) ;;
             *) printf 'Unsupported latest_mode: %s\n' "$LATEST_MODE" >&2; exit 1 ;;
           esac
+          prerelease_args=()
+          if [ "$PRERELEASE" = "true" ]; then
+            prerelease_args+=(--prerelease)
+          elif [ "$PRERELEASE" != "false" ]; then
+            printf 'Unsupported prerelease value: %s\n' "$PRERELEASE" >&2
+            exit 1
+          fi
           python3 scripts/publish-verified-release.py --version "$version_name" --notes-file "$notes_file" \
-            "${latest_args[@]}"
+            "${latest_args[@]}" "${prerelease_args[@]}"
           printf '发布附件已核对 [%s](%s/%s/releases/tag/%s)\n' "$apk_name" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$tag" >> "$GITHUB_STEP_SUMMARY"

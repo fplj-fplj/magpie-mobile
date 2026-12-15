@@ -125,11 +125,11 @@ class ReleasePublicationTest(unittest.TestCase):
             raise self.validation_error
         return copy.deepcopy(self.validation_result)
 
-    def publish(self, api, make_latest=None):
+    def publish(self, api, make_latest=None, prerelease=False):
         return publisher.publish_release(
             api, REPOSITORY, SHA, VERSION, "verified notes", self.expected,
             expected_validation=(10, 1), validation_check=self.validation,
-            make_latest=make_latest)
+            make_latest=make_latest, prerelease=prerelease)
 
     def assert_no_mutation(self, api):
         self.assertTrue(all(method == "GET" for method, _, _ in api.calls))
@@ -219,6 +219,23 @@ class ReleasePublicationTest(unittest.TestCase):
         self.publish(api, make_latest=True)
         self.assertEqual("true", api.release["make_latest"])
         self.assertEqual(api.release, api.latest)
+
+    def test_prerelease_is_public_without_replacing_latest(self):
+        current_latest = {
+            "id": 88, "tag_name": "v0.1.1-stable", "draft": False,
+            "prerelease": False,
+        }
+        api = FakeApi(self.expected, latest=current_latest)
+        self.publish(api, prerelease=True)
+        self.assertTrue(api.release["prerelease"])
+        self.assertEqual("false", api.release["make_latest"])
+        self.assertEqual(current_latest, api.latest)
+
+    def test_prerelease_cannot_be_forced_to_latest(self):
+        api = FakeApi(self.expected)
+        with self.assertRaisesRegex(publisher.PublicationError, "cannot replace Latest"):
+            self.publish(api, make_latest=True, prerelease=True)
+        self.assert_no_mutation(api)
 
     def test_keep_current_requires_an_existing_latest(self):
         api = FakeApi(self.expected, latest=None)
