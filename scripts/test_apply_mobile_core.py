@@ -313,8 +313,16 @@ class ApplyMobileCoreTests(unittest.TestCase):
         inserts = "\n".join(r["new"] for r in lan["replacements"])
         self.assertIn("access.Authenticate(k)", inserts)
         self.assertIn("mobilepolicy.Enabled || !local(r)", inserts)
-        for exception in ("ownCallback", "corsPreflight", "keyPageOpen", "imageTokenAsked", "oidcExchange", "proveAsked"):
-            self.assertRegex(inserts, "!mobilepolicy.Enabled.*" + exception)
+        if "if remote && keyless(r)" in inserts:
+            self.assertIn(
+                "if remote && keyless(r) && (!mobilepolicy.Enabled || joinPageOpen(r) || joinAsked(r) || artifactPageAsked(r)) {",
+                inserts,
+            )
+            self.assertIn("if !mobilepolicy.Enabled && !remote && !wslKeyed && KeyHere() {", inserts)
+            self.assertNotIn("if remote && keyless(r) {", inserts)
+        else:
+            for exception in ("ownCallback", "corsPreflight", "keyPageOpen", "imageTokenAsked", "oidcExchange", "proveAsked"):
+                self.assertRegex(inserts, "!mobilepolicy.Enabled.*" + exception)
         tests = [(root / "overlay" / o["path"]).read_text() for o in manifest["overlays"] if o["path"].endswith("_test.go")]
         self.assertEqual(len(tests), 16)
         constraints = {"//go:build mobile", "//go:build mobile || androidhost", "//go:build androidhost"}
