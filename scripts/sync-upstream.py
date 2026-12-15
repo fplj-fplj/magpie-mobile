@@ -565,31 +565,43 @@ def merge_android_lan_guard(ours: str, theirs: str) -> str | None:
         return None
     indent = re.match(r"^[ \t]*", first_line).group(0)
 
-    remote_policy_matches = all(
-        marker in ours_text
-        for marker in (
-            "!mobilepolicy.Enabled && remote && corsPreflight(r)",
-            "remote && (joinPageOpen(r) || joinAsked(r))",
-            "remote && artifactPageAsked(r)",
-            "!mobilepolicy.Enabled && remote && proveAsked(r)",
+    def is_android_remote_policy(text: str) -> bool:
+        return all(
+            marker in text
+            for marker in (
+                "!mobilepolicy.Enabled && remote && corsPreflight(r)",
+                "remote && (joinPageOpen(r) || joinAsked(r))",
+                "remote && artifactPageAsked(r)",
+                "!mobilepolicy.Enabled && remote && proveAsked(r)",
+            )
         )
-    ) and all(
-        marker in theirs_text
-        for marker in (
-            "if remote && keyless(r) {",
-            "if !remote && !wslKeyed && KeyHere() {",
-            "if r2, ok := localKeyed(r); ok {",
-            "if keylessHere(r) {",
+
+    def is_upstream_remote_keyless(text: str) -> bool:
+        return all(
+            marker in text
+            for marker in (
+                "if remote && keyless(r) {",
+                "if !remote && !wslKeyed && KeyHere() {",
+                "if r2, ok := localKeyed(r); ok {",
+                "if keylessHere(r) {",
+            )
         )
-    )
+
+    if is_android_remote_policy(ours_text) and is_upstream_remote_keyless(theirs_text):
+        android_remote_policy, upstream_remote_keyless = ours_text, theirs_text
+    elif is_android_remote_policy(theirs_text) and is_upstream_remote_keyless(ours_text):
+        android_remote_policy, upstream_remote_keyless = theirs_text, ours_text
+    else:
+        android_remote_policy, upstream_remote_keyless = "", ""
+    remote_policy_matches = bool(android_remote_policy and upstream_remote_keyless)
     if remote_policy_matches:
         progress("Android LAN remote-keyless conflict matched")
         remote_keyless = "if remote && keyless(r) {"
         local_key = "if !remote && !wslKeyed && KeyHere() {"
-        if theirs_text.count(remote_keyless) != 1 or theirs_text.count(local_key) != 1:
+        if upstream_remote_keyless.count(remote_keyless) != 1 or upstream_remote_keyless.count(local_key) != 1:
             progress("Android LAN remote-keyless conflict had unexpected duplicate paths")
             return None
-        merged = theirs_text.replace(
+        merged = upstream_remote_keyless.replace(
             remote_keyless,
             "if remote && keyless(r) && (!mobilepolicy.Enabled || joinPageOpen(r) || joinAsked(r) || artifactPageAsked(r)) {",
             1,
@@ -610,11 +622,24 @@ def merge_android_lan_guard(ours: str, theirs: str) -> str | None:
         progress("Android LAN caller-guard conflict matched")
         merged = ours_text.replace(managed_key, "(local(r) || keyedFrom(r))", 1)
         return textwrap.indent(merged, indent) + "\n"
+    if (
+        "mobileAuthenticated{}" in theirs_text
+        and managed_key in theirs_text
+        and "keyedFrom(r)" in ours_text
+        and theirs_text.count(managed_key) == 1
+    ):
+        progress("Android LAN caller-guard conflict matched in reverse order")
+        merged = theirs_text.replace(managed_key, "(local(r) || keyedFrom(r))", 1)
+        return textwrap.indent(merged, indent) + "\n"
     progress(
         "Android LAN conflict did not match recognized request-policy shapes "
         f"(remote_policy={remote_policy_matches}, "
-        f"mobile_identity={'mobileAuthenticated{}' in ours_text}, "
-        f"remote_keyed={managed_key in ours_text}, tunnel_keyed={'keyedFrom(r)' in theirs_text})"
+        f"ours_mobile_identity={'mobileAuthenticated{}' in ours_text}, "
+        f"theirs_mobile_identity={'mobileAuthenticated{}' in theirs_text}, "
+        f"ours_remote_keyed={managed_key in ours_text}, "
+        f"theirs_remote_keyed={managed_key in theirs_text}, "
+        f"ours_tunnel_keyed={'keyedFrom(r)' in ours_text}, "
+        f"theirs_tunnel_keyed={'keyedFrom(r)' in theirs_text})"
     )
     return None
 
@@ -662,11 +687,18 @@ return &on, why'''
         )
         return textwrap.indent(merged, indent) + "\n"
 
+    kept_side = "on := gatewayModeKept()"
+    if textwrap.dedent(ours).strip() == kept_side:
+        android_sessions_side = theirs
+    elif textwrap.dedent(theirs).strip() == kept_side:
+        android_sessions_side = ours
+    else:
+        android_sessions_side = ""
     if (
-        textwrap.dedent(theirs).strip() == "on := gatewayModeKept()"
-        and "mobilepolicy.FullAdmin" in ours
-        and "settings.Shared().GatewayMode" in ours
-        and "agentsHereKept()" in ours
+        android_sessions_side
+        and "mobilepolicy.FullAdmin" in android_sessions_side
+        and "settings.Shared().GatewayMode" in android_sessions_side
+        and "agentsHereKept()" in android_sessions_side
     ):
         progress("Android gateway own-sessions policy conflict matched")
         return indent + "on := gatewayModeKept()\n"
@@ -682,6 +714,13 @@ return &on, why'''
     ):
         merged = "on = WebGateway.Load() || (!mobilepolicy.FullAdmin && (containerKept() || !agentsHereKept()))"
         return indent + merged + "\n"
+    progress(
+        "Android gateway conflict did not match recognized policy shapes "
+        f"(ours_kept={textwrap.dedent(ours).strip() == kept_side}, "
+        f"theirs_kept={textwrap.dedent(theirs).strip() == kept_side}, "
+        f"ours_full_admin={'mobilepolicy.FullAdmin' in ours}, "
+        f"theirs_full_admin={'mobilepolicy.FullAdmin' in theirs})"
+    )
     return None
 
 
