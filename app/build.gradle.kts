@@ -26,8 +26,8 @@ android {
         applicationId = "cc.fplj.magpiemobile"
         minSdk = 29
         targetSdk = 35
-        versionCode = 84
-        versionName = "0.1.83-upstream-v0.1.6318"
+        versionCode = 85
+        versionName = "0.1.84-upstream-v0.1.6572"
         buildConfigField("String", "CORE_VERSION", buildConfigString(upstreamLockValue("coreVersion")))
         buildConfigField("String", "UPSTREAM_TAG", buildConfigString(upstreamLockValue("tag")))
         buildConfigField("String", "UPSTREAM_SHA", buildConfigString(upstreamLockValue("revision")))
