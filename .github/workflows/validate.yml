@@ -300,6 +300,35 @@ jobs:
       - name: Enable KVM for Android emulator
         run: |
           sudo chmod 666 /dev/kvm
+      - name: Select emulator DNS servers
+        id: emulator-dns
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import ipaddress
+          from pathlib import Path
+
+          servers = []
+          for path in (Path('/run/systemd/resolve/resolv.conf'), Path('/etc/resolv.conf')):
+              if not path.is_file():
+                  continue
+              for line in path.read_text().splitlines():
+                  fields = line.split()
+                  if len(fields) < 2 or fields[0] != 'nameserver':
+                      continue
+                  try:
+                      address = ipaddress.ip_address(fields[1])
+                  except ValueError:
+                      continue
+                  if address.version != 4 or address.is_loopback or address.is_unspecified or address.is_multicast or address.is_link_local:
+                      continue
+                  server = str(address)
+                  if server not in servers and len(servers) < 2:
+                      servers.append(server)
+          for server in ('8.8.8.8', '1.1.1.1'):
+              if server not in servers:
+                  servers.append(server)
+          print('servers=' + ','.join(servers))
+          PY
       - name: Run real Android Go and Bun plugin tests
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -308,7 +337,7 @@ jobs:
           target: google_apis
           profile: pixel_6
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -dns-server ${{ steps.emulator-dns.outputs.servers }}
           script: bash scripts/run-android-plugin-tests.sh
       - name: Upload actual Android runtime reports
         if: always()

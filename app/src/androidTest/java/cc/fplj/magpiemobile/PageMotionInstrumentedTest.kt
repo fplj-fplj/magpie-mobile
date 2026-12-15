@@ -32,6 +32,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import cc.fplj.magpiemobile.theme.MagpieTheme
+import cc.fplj.magpiemobile.theme.UiMotion
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -95,11 +96,14 @@ class PageMotionInstrumentedTest {
             assertFalse("The route is not reported settled during the release animation",
                 settledPages.contains(MotionTestRoute.HOME))
 
-            compose.mainClock.advanceTimeBy(600)
+            compose.mainClock.advanceTimeBy(UiMotion.predictiveBackSettle.toLong())
+            compose.mainClock.advanceTimeByFrame()
+            compose.mainClock.advanceTimeByFrame()
             compose.waitForIdle()
         } finally {
             compose.mainClock.autoAdvance = true
         }
+        compose.waitForIdle()
 
         assertTrue(settledPages.contains(MotionTestRoute.HOME))
         assertEquals(1, disposedPages.get())

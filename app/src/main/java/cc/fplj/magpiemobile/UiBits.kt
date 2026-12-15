@@ -58,7 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import cc.fplj.magpiemobile.theme.UiSpacing
-import androidx.lifecycle.findViewTreeLifecycleOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.findViewTreeViewModelStoreOwner
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
@@ -167,7 +167,6 @@ internal fun FullScreenDialog(
     val latestDismiss = rememberUpdatedState(onDismissRequest)
     val latestContent = rememberUpdatedState(content)
     val dialogImeVisible = remember(context, sourceView) { mutableStateOf(false) }
-    val lifecycleOwner = sourceView.findViewTreeLifecycleOwner()
     val viewModelStoreOwner = sourceView.findViewTreeViewModelStoreOwner()
     val savedStateRegistryOwner = sourceView.findViewTreeSavedStateRegistryOwner()
     var windowVisible by remember(context, sourceView) { mutableStateOf(visible) }
@@ -180,7 +179,6 @@ internal fun FullScreenDialog(
         context,
         sourceView,
         parentComposition,
-        lifecycleOwner,
         viewModelStoreOwner,
         savedStateRegistryOwner,
     ) {
@@ -195,12 +193,15 @@ internal fun FullScreenDialog(
                 window = checkNotNull(dialog.window),
             ).apply {
                 id = View.generateViewId()
-                setViewTreeLifecycleOwner(lifecycleOwner)
+                setViewTreeLifecycleOwner(dialog)
                 setViewTreeViewModelStoreOwner(viewModelStoreOwner)
                 setViewTreeSavedStateRegistryOwner(savedStateRegistryOwner)
                 setParentCompositionContext(parentComposition)
                 setDialogContent {
-                    CompositionLocalProvider(LocalOnBackPressedDispatcherOwner provides dialog) {
+                    CompositionLocalProvider(
+                        LocalOnBackPressedDispatcherOwner provides dialog,
+                        LocalLifecycleOwner provides dialog,
+                    ) {
                         FullScreenDialogSystemBars()
                         val imeVisible = WindowInsets.isImeVisible
                         SideEffect { dialogImeVisible.value = imeVisible }
