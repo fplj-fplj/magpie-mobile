@@ -9,13 +9,15 @@ import android.view.ViewGroup
 import android.view.Window
 import android.view.WindowManager
 import androidx.activity.ComponentDialog
-import androidx.activity.OnBackPressedCallback
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -27,11 +29,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCompositionContext
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.platform.AbstractComposeView
@@ -144,19 +151,30 @@ internal fun Modifier.paperAtmosphere(): Modifier {
 }
 
 /** Full-screen dialogs draw edge to edge; keep system bar icons readable in either theme. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun FullScreenDialog(
-    onDismissRequest: () -> Unit,
+    visible: Boolean = true,
+    dismissEnabled: Boolean = true,
+    onDismissRequest: () -> Boolean,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
     val sourceView = LocalView.current
     val parentComposition = rememberCompositionContext()
+    val latestVisible = rememberUpdatedState(visible)
+    val latestDismissEnabled = rememberUpdatedState(dismissEnabled)
     val latestDismiss = rememberUpdatedState(onDismissRequest)
     val latestContent = rememberUpdatedState(content)
+    val dialogImeVisible = remember(context, sourceView) { mutableStateOf(false) }
     val lifecycleOwner = sourceView.findViewTreeLifecycleOwner()
     val viewModelStoreOwner = sourceView.findViewTreeViewModelStoreOwner()
     val savedStateRegistryOwner = sourceView.findViewTreeSavedStateRegistryOwner()
+    var windowVisible by remember(context, sourceView) { mutableStateOf(visible) }
+    LaunchedEffect(visible) {
+        if (visible) windowVisible = true
+    }
+    if (!windowVisible) return
 
     val dialog = remember(
         context,
@@ -168,7 +186,9 @@ internal fun FullScreenDialog(
     ) {
         MagpieFullScreenDialog(
             context = context,
-            onDismissRequest = { latestDismiss.value() },
+            onDismissRequest = {
+                if (!dialogImeVisible.value && latestVisible.value && latestDismissEnabled.value) latestDismiss.value()
+            },
         ).also { dialog ->
             val composeHost = FullScreenDialogComposeView(
                 context = dialog.context,
@@ -180,13 +200,31 @@ internal fun FullScreenDialog(
                 setViewTreeSavedStateRegistryOwner(savedStateRegistryOwner)
                 setParentCompositionContext(parentComposition)
                 setDialogContent {
-                    FullScreenDialogSystemBars()
-                    Box(
-                        Modifier
-                            .fillMaxSize()
-                            .semantics { this.dialog() },
-                    ) {
-                        latestContent.value()
+                    CompositionLocalProvider(LocalOnBackPressedDispatcherOwner provides dialog) {
+                        FullScreenDialogSystemBars()
+                        val imeVisible = WindowInsets.isImeVisible
+                        SideEffect { dialogImeVisible.value = imeVisible }
+                        PageMotionHost(
+                            targetState = latestVisible.value,
+                            backTarget = false,
+                            backEnabled = !imeVisible,
+                            canNavigateBack = latestDismissEnabled.value,
+                            initialState = false,
+                            modifier = Modifier.fillMaxSize(),
+                            motion = { _, entering ->
+                                if (entering) PageMotionDirection.DialogEnter else PageMotionDirection.DialogExit
+                            },
+                            onBack = { latestDismiss.value() },
+                            onSettled = { showing ->
+                                if (!showing && !latestVisible.value) windowVisible = false
+                            },
+                        ) { showing ->
+                            if (showing) Box(
+                                Modifier.fillMaxSize().semantics { this.dialog() },
+                            ) {
+                                latestContent.value()
+                            }
+                        }
                     }
                 }
             }
@@ -227,17 +265,6 @@ private class MagpieFullScreenDialog(
     private val onDismissRequest: () -> Unit,
 ) : ComponentDialog(context, R.style.MagpieFullScreenDialog) {
     lateinit var composeHost: FullScreenDialogComposeView
-
-    init {
-        onBackPressedDispatcher.addCallback(
-            this,
-            object : OnBackPressedCallback(true) {
-                override fun handleOnBackPressed() {
-                    onDismissRequest()
-                }
-            },
-        )
-    }
 
     override fun cancel() {
         onDismissRequest()
@@ -305,7 +332,7 @@ internal fun FullScreenDialogSystemBars() {
     }
 }
 
-private fun View.findDialogWindow(): Window? {
+internal fun View.findDialogWindow(): Window? {
     var current: View? = this
     while (current != null) {
         if (current is DialogWindowProvider) return current.window

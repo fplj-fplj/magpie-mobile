@@ -235,7 +235,11 @@ def current_latest(api, base):
     return latest
 
 
-def should_promote_latest(latest, version, tag, make_latest):
+def should_promote_latest(latest, version, tag, make_latest, prerelease=False):
+    if prerelease:
+        if make_latest is True:
+            raise PublicationError("A prerelease cannot replace Latest")
+        return False
     if make_latest is not None:
         if type(make_latest) is not bool:
             raise PublicationError("make_latest must be true or false")

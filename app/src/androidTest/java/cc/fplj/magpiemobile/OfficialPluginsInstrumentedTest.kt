@@ -477,7 +477,11 @@ class OfficialPluginsInstrumentedTest {
                     assertTrue("automatic saved model must enable testing", device.findObject(connectivityStart).isEnabled)
                     device.findObject(connectivityStart).click()
                     await("three real provider checks in UI", 90_000) {
-                        device.hasObject(By.text("三项模型能力检查已通过。"))
+                        listOf(
+                            "非流式请求已通过",
+                            "流式响应已完整收到 [DONE]",
+                            "模型调用了 get_current_time，参数已校验且未执行",
+                        ).all { device.hasObject(By.text(it)) }
                     }
                     assertTrue(device.takeScreenshot(File(artifacts, "provider-connectivity-results.png")))
                     device.findObject(By.text("关闭")).click()

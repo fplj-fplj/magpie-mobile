@@ -543,7 +543,9 @@ fun ProvidersPanel(
             newProvider(template.id, template.name, template.baseUrl)
         },
     )
-    if (open) FullScreenDialog(onDismissRequest = { if (!busy) close() }) {
+    FullScreenDialog(visible = open, dismissEnabled = !busy, onDismissRequest = {
+        if (busy) false else { close(); true }
+    }) {
         Surface(
             Modifier
                 .fillMaxSize()

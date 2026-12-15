@@ -210,21 +210,23 @@ internal fun PluginManagementPanel(
         dismissButton = { TextButton(enabled = !importing, onClick = { installOpen = false }) { Text("取消") } })
 
     val selected = state.snapshot.entries.firstOrNull { it.spec == selectedSpec }
-    if (selected != null) PluginDetailDialog(selected, state, canWrite, { selectedSpec = null },
-        { viewModel.edit(PluginEdit.Off(selected.spec, !selected.off)) },
-        { viewModel.edit(PluginEdit.Upgrade(selected.spec)) },
-        { removingSpec = selected.spec },
+    PluginDetailDialog(selected, state, canWrite, { selectedSpec = null },
+        { selected?.let { viewModel.edit(PluginEdit.Off(it.spec, !it.off)) } },
+        { selected?.let { viewModel.edit(PluginEdit.Upgrade(it.spec)) } },
+        { selected?.let { removingSpec = it.spec } },
         { value, onSaved ->
             val session = viewModel.currentSession()
-            if (session != null && viewModel.edit(PluginEdit.Options(selected.spec, value), expectedSession = session)) {
-                scope.launch {
-                    confirmedPluginOptionsSave(viewModel.state, session, viewModel::currentSession, selected.spec, value)
-                        ?.let(onSaved)
+            selected?.let { plugin ->
+                if (session != null && viewModel.edit(PluginEdit.Options(plugin.spec, value), expectedSession = session)) {
+                    scope.launch {
+                        confirmedPluginOptionsSave(viewModel.state, session, viewModel::currentSession, plugin.spec, value)
+                            ?.let(onSaved)
+                    }
                 }
             }
         },
         { provider, method -> selectedSpec = null; viewModel.selectLogin(provider, method) },
-        { provider -> viewModel.edit(PluginEdit.Prefer(selected.spec, provider)) }, onBrowserEditor,
+        { provider -> selected?.let { viewModel.edit(PluginEdit.Prefer(it.spec, provider)) } }, onBrowserEditor,
         { viewModel.edit(PluginEdit.RestoreGatewayAccess) })
 
     removingSpec?.let { spec -> AlertDialog(onDismissRequest = { removingSpec = null }, title = { Text("移除此插件？") },
@@ -234,7 +236,7 @@ internal fun PluginManagementPanel(
             removingSpec = null; selectedSpec = null
         }) { Text("移除插件") } }, dismissButton = { TextButton(onClick = { removingSpec = null }) { Text("保留") } }) }
 
-    if (state.authProvider != null) PluginLoginDialog(viewModel, state) { url -> context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+    PluginLoginDialog(viewModel, state) { url -> context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
 }
 
 @Composable
@@ -271,22 +273,29 @@ private fun PluginLoginRecoveryCard(viewModel: PluginManagementViewModel, state:
 @OptIn(ExperimentalLayoutApi::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 private fun PluginDetailDialog(
-    plugin: ManagedPlugin, state: OfficialPluginsState, canWrite: Boolean,
+    selectedPlugin: ManagedPlugin?, state: OfficialPluginsState, canWrite: Boolean,
     close: () -> Unit, toggle: () -> Unit, upgrade: () -> Unit, remove: () -> Unit,
     saveOptions: (JsonObject, (JsonObject) -> Unit) -> Unit,
     login: (PluginProvider, Int) -> Unit, prefer: (String) -> Unit, browser: () -> Unit,
     restoreGateway: () -> Unit,
 ) {
-    var tab by remember(plugin.spec) { mutableStateOf(0) }
-    var baseOptions by remember(plugin.spec) { mutableStateOf(plugin.options) }
-    var options by remember(plugin.spec) { mutableStateOf(Json { prettyPrint = true }.encodeToString(kotlinx.serialization.json.JsonObject.serializer(),
-        plugin.options.takeIf { it.isNotEmpty() } ?: plugin.optionsExample)) }
-    var optionsError by remember(plugin.spec) { mutableStateOf("") }
-    FullScreenDialog(onDismissRequest = close) {
+    FullScreenDialog(visible = selectedPlugin != null, dismissEnabled = !state.busy, onDismissRequest = {
+        if (state.busy) false else { close(); true }
+    }) {
+        var retainedPlugin by remember { mutableStateOf(selectedPlugin) }
+        val plugin = selectedPlugin ?: retainedPlugin ?: return@FullScreenDialog
+        SideEffect {
+            if (selectedPlugin != null) retainedPlugin = selectedPlugin
+        }
+        var tab by remember(plugin.spec) { mutableStateOf(0) }
+        var baseOptions by remember(plugin.spec) { mutableStateOf(plugin.options) }
+        var options by remember(plugin.spec) { mutableStateOf(Json { prettyPrint = true }.encodeToString(kotlinx.serialization.json.JsonObject.serializer(),
+            plugin.options.takeIf { it.isNotEmpty() } ?: plugin.optionsExample)) }
+        var optionsError by remember(plugin.spec) { mutableStateOf("") }
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = UiSpacing.medium)) {
                 Row(Modifier.fillMaxWidth().padding(vertical = UiSpacing.small), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = close) { AppIcon(AppSymbol.BACK, description = "返回插件列表") }
+                    IconButton(enabled = !state.busy, onClick = close) { AppIcon(AppSymbol.BACK, description = "返回插件列表") }
                     Column(Modifier.weight(1f)) {
                         Text(plugin.displayName, style = MaterialTheme.typography.titleLarge, maxLines = 2)
                         Text(plugin.version.ifBlank { "本地或未标注版本" }, style = MaterialTheme.typography.bodySmall)
@@ -392,17 +401,25 @@ private fun PluginDetailDialog(
 
 @OptIn(ExperimentalLayoutApi::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
-private fun PluginLoginDialog(viewModel: PluginManagementViewModel, state: OfficialPluginsState, browser: (String) -> Unit) {
-    val provider = state.authProvider ?: return
-    val method = provider.methods.getOrNull(state.authMethod) ?: return
-    var answer by remember(provider.pid, state.authMethod, state.prompt?.key) { mutableStateOf("") }
-    var apiKey by remember(provider.pid, state.authMethod) { mutableStateOf("") }
-    var callback by remember(state.signIn?.id) { mutableStateOf("") }
-    val cancelRequested = state.loginRecovery?.cancelRequested == true
-    val canSubmit = !state.authBusy && state.loginRecovery == null
-    val canCallback = !state.authBusy && !cancelRequested && state.loginRecovery?.stage == PluginLoginRecovery.Stage.WAITING
-    val sensitiveClipboard = rememberSensitiveClipboardManager()
-    FullScreenDialog(onDismissRequest = { viewModel.cancelLogin(); viewModel.hideLogin() }) {
+private fun PluginLoginDialog(viewModel: PluginManagementViewModel, currentState: OfficialPluginsState, browser: (String) -> Unit) {
+    FullScreenDialog(
+        visible = currentState.authProvider != null,
+        onDismissRequest = { viewModel.cancelLogin(); viewModel.hideLogin(); true },
+    ) {
+        var retainedState by remember { mutableStateOf(currentState) }
+        val state = currentState.takeIf { it.authProvider != null } ?: retainedState
+        SideEffect {
+            if (currentState.authProvider != null) retainedState = currentState
+        }
+        val provider = state.authProvider ?: return@FullScreenDialog
+        val method = provider.methods.getOrNull(state.authMethod) ?: return@FullScreenDialog
+        var answer by remember(provider.pid, state.authMethod, state.prompt?.key) { mutableStateOf("") }
+        var apiKey by remember(provider.pid, state.authMethod) { mutableStateOf("") }
+        var callback by remember(state.signIn?.id) { mutableStateOf("") }
+        val cancelRequested = state.loginRecovery?.cancelRequested == true
+        val canSubmit = !state.authBusy && state.loginRecovery == null
+        val canCallback = !state.authBusy && !cancelRequested && state.loginRecovery?.stage == PluginLoginRecovery.Stage.WAITING
+        val sensitiveClipboard = rememberSensitiveClipboardManager()
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(UiSpacing.card), verticalArrangement = Arrangement.spacedBy(UiSpacing.medium)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

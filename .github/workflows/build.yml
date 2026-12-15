@@ -272,6 +272,7 @@ jobs:
             "$package_name" "$version_name" "$version_code" "$core_version" "$upstream_tag" "$upstream_revision" "$GITHUB_SHA" "$upstream_repository" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$publication" "$release_channel" > build-info.txt
           printf 'Core: %s (nogui,androidhost; official plugins)\n' "$core_version" >> build-info.txt
           printf 'Latest mode: %s\n' "$release_latest_mode" >> build-info.txt
+          printf 'Prerelease: %s\n' "$PRE_RELEASE_RELEASE" >> build-info.txt
           cat release-artifacts/build-tmp/mobile-core.sha256 release-artifacts/build-tmp/apk-signature.txt >> build-info.txt
           printf 'Validation: %s\nValidation attempt: %s (regression and runtime-emulator completed successfully)\n' "$VALIDATION_URL" "$VALIDATION_ATTEMPT" >> build-info.txt
           notes_file="release-artifacts/release-notes.md"

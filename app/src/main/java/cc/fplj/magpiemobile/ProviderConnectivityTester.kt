@@ -46,7 +46,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import cc.fplj.magpiemobile.core.ProviderCapabilityCheck
 import cc.fplj.magpiemobile.core.ProviderCapabilityResult
@@ -72,23 +71,25 @@ internal fun ProviderConnectivityTestButton(
     var visible by remember(enabled, owner, providerId, providerName, testModels) {
         mutableStateOf(false)
     }
+    var dialogGeneration by remember { mutableIntStateOf(0) }
     OutlinedButton(
         enabled = enabled && owner != null,
-        onClick = { visible = true },
+        onClick = { dialogGeneration++; visible = true },
         modifier = modifier
             .testTag("provider-connectivity-entry")
             .semantics { testTagsAsResourceId = true },
     ) {
         Text("连通测试")
     }
-    if (visible && enabled && owner != null) {
-        key(enabled, owner) {
+    if (enabled && owner != null) {
+        key(enabled, owner, providerId, providerName, testModels, dialogGeneration) {
             ProviderConnectivityDialog(
                 owner = owner,
                 providerId = providerId,
                 providerName = providerName,
                 models = testModels.distinct(),
                 onDismiss = { visible = false },
+                visible = visible,
             )
         }
     }
@@ -102,6 +103,7 @@ private fun ProviderConnectivityDialog(
     providerName: String,
     models: List<String>,
     onDismiss: () -> Unit,
+    visible: Boolean = true,
 ) {
     val scope = rememberCoroutineScope()
     val runController = remember(scope) { ProviderConnectivityTestRunController(scope) }
@@ -237,7 +239,8 @@ private fun ProviderConnectivityDialog(
         }
     }
 
-    Dialog(
+    MotionDialog(
+        visible = visible,
         onDismissRequest = ::close,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {

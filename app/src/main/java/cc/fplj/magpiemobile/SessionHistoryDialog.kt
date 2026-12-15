@@ -23,7 +23,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -35,8 +34,9 @@ internal fun SessionHistoryDialog(
     idle: Boolean,
     onDismiss: () -> Unit,
     viewModel: ChatViewModel,
+    visible: Boolean = true,
 ) {
-    Dialog(onDismissRequest = onDismiss) {
+    MotionDialog(visible = visible, onDismissRequest = onDismiss) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()

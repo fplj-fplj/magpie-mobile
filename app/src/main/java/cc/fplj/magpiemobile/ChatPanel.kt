@@ -338,14 +338,13 @@ fun ChatPanel(
         title = "选择模型",
         singleSelect = true,
     )
-    if (historyOpen) {
-        SessionHistoryDialog(
-            state = state,
-            idle = idle,
-            onDismiss = { historyOpen = false },
-            viewModel = viewModel,
-        )
-    }
+    SessionHistoryDialog(
+        state = state,
+        idle = idle,
+        onDismiss = { historyOpen = false },
+        viewModel = viewModel,
+        visible = historyOpen,
+    )
 }
 
 @Composable
