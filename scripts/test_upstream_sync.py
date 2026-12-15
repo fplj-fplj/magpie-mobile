@@ -324,12 +324,126 @@ class UpstreamSyncTests(unittest.TestCase):
         self.assertNotIn(">>>>>>>", merged)
         self.assertIn('return false, "android-host"', merged)
         self.assertIn('return true, "container"', merged)
-        self.assertIn("containerKept() || (!mobilepolicy.FullAdmin && !agentsHereKept())", merged)
+        self.assertIn(
+            "(!mobilepolicy.FullAdmin && (containerKept() || !agentsHereKept()))",
+            merged,
+        )
         self.assertRegex(
             merged,
             r'if containerKept\(\) \{\s+return true, "container"\s+\}\s+'
             r'if !agentsHere\(\) \{\s+return true, "no-agents"\s+\}',
         )
+
+    def test_android_gateway_content_and_sessions_share_full_admin_policy(self):
+        gatewaymode = self.repo / "internal/gui/gatewaymode.go"
+        gatewaymode.parent.mkdir(parents=True, exist_ok=True)
+        gatewaymode.write_text(
+            "package gui\n"
+            "func gatewayMode(web bool) (bool, string) {\n"
+            '\treturn false, "android-host"\n'
+            "}\n"
+            "func stateGatewayMode(web bool, found int) (*bool, string) {\n"
+            "\tif mobilepolicy.FullAdmin { on, why := gatewayMode(true); return &on, why }\n"
+            "\treturn nil, \"\"\n"
+            "}\n"
+            "func ownSessionsOff() bool {\n"
+            "<<<<<<< ours\n"
+            "\ton := false\n"
+            "\tif webPage.Load() {\n"
+            "\t\tswitch settings.Shared().GatewayMode {\n"
+            "\t\tcase \"on\":\n\t\t\ton = true\n"
+            "\t\tcase \"off\":\n"
+            "\t\tdefault:\n"
+            "\t\t\ton = WebGateway.Load() || (!mobilepolicy.FullAdmin && !agentsHereKept())\n"
+            "\t\t}\n\t}\n"
+            "=======\n"
+            "\ton := gatewayModeKept()\n"
+            ">>>>>>> theirs\n"
+            "\townTurned(on)\n\treturn on\n}\n"
+            "func gatewayModeKept() bool {\n"
+            "\tif !webPage.Load() { return false }\n"
+            "\ton, _ := gatewaymode.Decide(WebGateway.Load(), containerKept, agentsHereKept)\n"
+            "\treturn on\n}\n",
+            encoding="utf-8",
+        )
+        self.assertEqual(
+            "internal/gui/gatewaymode.go",
+            sync.auto_resolve_conflict_file(self.repo, "internal/gui/gatewaymode.go"),
+        )
+        merged = gatewaymode.read_text(encoding="utf-8")
+        kept_start = merged.index("func gatewayModeKept() bool {")
+        kept_end = merged.index("\n}", kept_start) + 2
+        kept = merged[kept_start:kept_end]
+        own_start = merged.index("func ownSessionsOff() bool {")
+        own_end = merged.index("\n}", own_start) + 2
+        own_sessions = merged[own_start:own_end]
+        state_start = merged.index("func stateGatewayMode(")
+        state_end = merged.index("\n}", state_start) + 2
+        state = merged[state_start:state_end]
+        self.assertIn("switch m := settings.Shared().GatewayMode; m", kept)
+        self.assertIn("if WebGateway.Load()", kept)
+        self.assertIn("if mobilepolicy.FullAdmin", kept)
+        self.assertIn("gatewaymode.Decide(false, containerKept, agentsHereKept)", kept)
+        self.assertIn("on := gatewayModeKept()", own_sessions)
+        self.assertIn("if mobilepolicy.FullAdmin", state)
+        self.assertIn("gatewayMode(true)", state)
+
+    def test_android_lan_guard_preserves_key_proofs_and_requires_mobile_identity(self):
+        lan = self.repo / "internal/gateway/lan.go"
+        lan.parent.mkdir(parents=True, exist_ok=True)
+        lan.write_text(
+            "package gateway\nfunc lanGuard() {\n"
+            "\tr = takeLocalPathKey(r)\n\twslKeyed := wslKeyHere(r)\n"
+            "<<<<<<< ours\n"
+            "\tif !mobilepolicy.Enabled && remote && corsPreflight(r) {\n"
+            "\t\tnext.ServeHTTP(w, r)\n\t\treturn\n\t}\n"
+            "\tif remote && (joinPageOpen(r) || joinAsked(r)) {\n"
+            "\t\tnext.ServeHTTP(w, r)\n\t\treturn\n\t}\n"
+            "\tif remote && artifactPageAsked(r) {\n"
+            "\t\tnext.ServeHTTP(w, r)\n\t\treturn\n\t}\n"
+            "\tif !mobilepolicy.Enabled && remote && proveAsked(r) {\n"
+            "\t\tnext.ServeHTTP(w, r)\n\t\treturn\n\t}\n"
+            "=======\n"
+            "\tif remote && keyless(r) {\n"
+            "\t\tnext.ServeHTTP(w, r)\n\t\treturn\n\t}\n"
+            "\tif !remote && !wslKeyed && KeyHere() {\n"
+            "\t\tif r2, ok := localKeyed(r); ok { next.ServeHTTP(w, r2); return }\n"
+            "\t\tif keylessHere(r) { next.ServeHTTP(w, r); return }\n"
+            "\t}\n"
+            ">>>>>>> theirs\n"
+            "\tif mobilepolicy.Enabled || remote || managedKey(r) { identifyCaller(w, r) }\n"
+            "}\nfunc callerGuard() {\n"
+            "<<<<<<< ours\n"
+            "\tif mobilepolicy.Enabled {\n"
+            "\t\tif done, _ := r.Context().Value(mobileAuthenticated{}).(bool); !done { identifyCaller(w, r) }\n"
+            "\t}\n"
+            "\tif access.Caller(r.Context()).KeyID == \"\" && managedKey(r) && (local(r) || remoteKeyed()) {\n"
+            "=======\n"
+            "\tif access.Caller(r.Context()).KeyID == \"\" && managedKey(r) && (local(r) || keyedFrom(r)) {\n"
+            ">>>>>>> theirs\n"
+            "}\n",
+            encoding="utf-8",
+        )
+        self.assertEqual(
+            "internal/gateway/lan.go",
+            sync.auto_resolve_conflict_file(self.repo, "internal/gateway/lan.go"),
+        )
+        merged = lan.read_text(encoding="utf-8")
+        self.assertNotIn("<<<<<<<", merged)
+        self.assertNotIn("=======", merged)
+        self.assertNotIn(">>>>>>>", merged)
+        self.assertIn(
+            "if remote && keyless(r) && (!mobilepolicy.Enabled || joinPageOpen(r) || joinAsked(r) || artifactPageAsked(r)) {",
+            merged,
+        )
+        self.assertIn("if !mobilepolicy.Enabled && !remote && !wslKeyed && KeyHere() {", merged)
+        self.assertIn("if r2, ok := localKeyed(r); ok {", merged)
+        self.assertIn("if keylessHere(r) {", merged)
+        self.assertIn("takeLocalPathKey(r)", merged)
+        self.assertIn("wslKeyHere(r)", merged)
+        self.assertIn("mobileAuthenticated{}", merged)
+        self.assertIn("local(r) || keyedFrom(r)", merged)
+        self.assertNotIn("local(r) || remoteKeyed()", merged)
 
     def test_android_gateway_state_preserves_upstream_reason_and_full_admin(self):
         desktop = (

@@ -556,6 +556,52 @@ def hide_android_signin_move_option(text: str) -> str | None:
     return text.replace(upstream, adapted, 1)
 
 
+def merge_android_lan_guard(ours: str, theirs: str) -> str | None:
+    """Keep Android caller authentication while retaining upstream key paths."""
+    ours_text = textwrap.dedent(ours).strip()
+    theirs_text = textwrap.dedent(theirs).strip()
+    first_line = next((line for line in (*ours.splitlines(), *theirs.splitlines()) if line.strip()), "")
+    if not first_line:
+        return None
+    indent = re.match(r"^[ \t]*", first_line).group(0)
+
+    if (
+        "!mobilepolicy.Enabled && remote && corsPreflight(r)" in ours_text
+        and "remote && (joinPageOpen(r) || joinAsked(r))" in ours_text
+        and "remote && artifactPageAsked(r)" in ours_text
+        and "!mobilepolicy.Enabled && remote && proveAsked(r)" in ours_text
+        and "if remote && keyless(r) {" in theirs_text
+        and "if !remote && !wslKeyed && KeyHere() {" in theirs_text
+        and "if r2, ok := localKeyed(r); ok {" in theirs_text
+        and "if keylessHere(r) {" in theirs_text
+    ):
+        remote_keyless = "if remote && keyless(r) {"
+        local_key = "if !remote && !wslKeyed && KeyHere() {"
+        if theirs_text.count(remote_keyless) != 1 or theirs_text.count(local_key) != 1:
+            return None
+        merged = theirs_text.replace(
+            remote_keyless,
+            "if remote && keyless(r) && (!mobilepolicy.Enabled || joinPageOpen(r) || joinAsked(r) || artifactPageAsked(r)) {",
+            1,
+        ).replace(
+            local_key,
+            "if !mobilepolicy.Enabled && !remote && !wslKeyed && KeyHere() {",
+            1,
+        )
+        return textwrap.indent(merged, indent) + "\n"
+
+    managed_key = "(local(r) || remoteKeyed())"
+    if (
+        "mobileAuthenticated{}" in ours_text
+        and managed_key in ours_text
+        and "keyedFrom(r)" in theirs_text
+        and ours_text.count(managed_key) == 1
+    ):
+        merged = ours_text.replace(managed_key, "(local(r) || keyedFrom(r))", 1)
+        return textwrap.indent(merged, indent) + "\n"
+    return None
+
+
 def merge_android_gateway_mode(ours: str, theirs: str) -> str | None:
     """Keep Android's native-host policy while honoring upstream containers."""
     sides = (textwrap.dedent(ours).strip(), textwrap.dedent(theirs).strip())
@@ -599,6 +645,14 @@ return &on, why'''
         )
         return textwrap.indent(merged, indent) + "\n"
 
+    if (
+        textwrap.dedent(theirs).strip() == "on := gatewayModeKept()"
+        and "mobilepolicy.FullAdmin" in ours
+        and "settings.Shared().GatewayMode" in ours
+        and "agentsHereKept()" in ours
+    ):
+        return indent + "on := gatewayModeKept()\n"
+
     ours_assignment = next((line.strip() for line in ours.splitlines() if re.match(r"\s*on\s*=", line)), "")
     theirs_assignment = next((line.strip() for line in theirs.splitlines() if re.match(r"\s*on\s*=", line)), "")
     if (
@@ -608,7 +662,7 @@ return &on, why'''
         and ours_assignment.startswith("on =")
         and theirs_assignment.startswith("on =")
     ):
-        merged = "on = WebGateway.Load() || containerKept() || (!mobilepolicy.FullAdmin && !agentsHereKept())"
+        merged = "on = WebGateway.Load() || (!mobilepolicy.FullAdmin && (containerKept() || !agentsHereKept()))"
         return indent + merged + "\n"
     return None
 
@@ -650,10 +704,29 @@ def normalize_android_gateway_mode(text: str) -> str:
 			on = true
 		case "off":
 		default:
-			on = WebGateway.Load() || containerKept() || (!mobilepolicy.FullAdmin && !agentsHereKept())
+			on = WebGateway.Load() || (!mobilepolicy.FullAdmin && (containerKept() || !agentsHereKept()))
 		}
 	}
 	ownTurned(on)
+	return on
+}'''
+    gateway_mode_kept = '''func gatewayModeKept() bool {
+	if !webPage.Load() {
+		return false
+	}
+	switch m := settings.Shared().GatewayMode; m {
+	case "on":
+		return true
+	case "off":
+		return false
+	}
+	if WebGateway.Load() {
+		return true
+	}
+	if mobilepolicy.FullAdmin {
+		return false
+	}
+	on, _ := gatewaymode.Decide(false, containerKept, agentsHereKept)
 	return on
 }'''
     text, gateway_count = re.subn(
@@ -663,6 +736,19 @@ def normalize_android_gateway_mode(text: str) -> str:
         count=1,
         flags=re.S,
     )
+    text, kept_count = re.subn(
+        r"func gatewayModeKept\(\) bool \{.*?\n\}",
+        lambda _: gateway_mode_kept,
+        text,
+        count=1,
+        flags=re.S,
+    )
+    if kept_count:
+        own_sessions = '''func ownSessionsOff() bool {
+	on := gatewayModeKept()
+	ownTurned(on)
+	return on
+}'''
     text, own_count = re.subn(
         r"func ownSessionsOff\(\) bool \{.*?\n\}",
         lambda _: own_sessions,
@@ -740,6 +826,8 @@ def auto_resolve_conflict_file(root: Path, name: str) -> str | None:
             progress("Checking Android backup-export handler adaptation")
             merged = merge_android_backup_export_handler(ours, theirs)
             progress("Android backup-export handler adaptation completed")
+        if merged is None and name == "internal/gateway/lan.go":
+            merged = merge_android_lan_guard(ours, theirs)
         if merged is None and name == "internal/gui/gatewaymode.go":
             merged = merge_android_gateway_mode(ours, theirs)
         if merged is None and name == "internal/plugin/host.go":
@@ -786,18 +874,24 @@ def validate_android_security_surface(sources: dict[str, str]) -> None:
         raise SyncError("adapted package lost required Android source files: " + ", ".join(missing))
 
     lan_guards = (
-        "if !mobilepolicy.Enabled && remote && corsPreflight(r)",
-        "if !mobilepolicy.Enabled && remote && (keyPageOpen(r) || caFileOpen(r) || chatPageOpen(r))",
-        "if !mobilepolicy.Enabled && remote && imageTokenAsked(r)",
-        "if !mobilepolicy.Enabled && remote && oidcExchange(r)",
-        "if !mobilepolicy.Enabled && remote && proveAsked(r)",
+        "if remote && !keyedFrom(r) {",
+        "if remote && keyless(r) && (!mobilepolicy.Enabled || joinPageOpen(r) || joinAsked(r) || artifactPageAsked(r)) {",
+        "if !mobilepolicy.Enabled && !remote && !wslKeyed && KeyHere() {",
+        "if mobilepolicy.Enabled || remote || managedKey(r) {",
+        "r.Context().Value(mobileAuthenticated{}).(bool)",
+        "r = r.WithContext(context.WithValue(r.Context(), mobileAuthenticated{}, true))",
+        "if !ok && (mobilepolicy.Enabled || !local(r)) {",
+        "local(r) || keyedFrom(r)",
     )
     for guard in lan_guards:
         if guard not in lan:
-            raise SyncError("adapted lan.go lost an Android public-route guard")
-    legacy_lan_guard = "if !mobilepolicy.Enabled && remote && (keyPageOpen(r) || caFileOpen(r))"
-    if legacy_lan_guard in lan:
-        raise SyncError("adapted lan.go dropped the newer public-route guard")
+            raise SyncError("adapted lan.go lost upstream request routing or Android caller authentication")
+    if "if remote && keyless(r) {" in lan:
+        raise SyncError("adapted lan.go restored an unrestricted keyless remote bypass")
+    authenticated = lan.find("if who, ok = access.Authenticate(k); ok {")
+    mobile_auth = lan.find("if mobilepolicy.Enabled {", lan.find("func identifyCaller("))
+    if mobile_auth < 0 or authenticated < mobile_auth:
+        raise SyncError("adapted lan.go no longer authenticates Android callers with the native key verifier")
 
     guard_start = update.find("func (u *updater) start()")
     behind = update.find("u.behind = update.ReadBehind(Version)", guard_start)
@@ -812,6 +906,30 @@ def validate_android_security_surface(sources: dict[str, str]) -> None:
     ):
         if token not in gatewaymode:
             raise SyncError("adapted gatewaymode.go lost Android gateway-mode policy")
+    state_start = gatewaymode.find("func stateGatewayMode(")
+    state_end = gatewaymode.find("\n}", state_start) if state_start >= 0 else -1
+    if (
+        state_start < 0
+        or state_end < 0
+        or "if mobilepolicy.FullAdmin {" not in gatewaymode[state_start:state_end]
+        or "gatewayMode(true)" not in gatewaymode[state_start:state_end]
+    ):
+        raise SyncError("adapted stateGatewayMode diverges from Android's native-host policy")
+    kept_start = gatewaymode.find("func gatewayModeKept() bool {")
+    if kept_start >= 0:
+        kept_end = gatewaymode.find("\n}", kept_start)
+        kept = gatewaymode[kept_start:kept_end] if kept_end >= 0 else ""
+        own_start = gatewaymode.find("func ownSessionsOff() bool {")
+        own_end = gatewaymode.find("\n}", own_start) if own_start >= 0 else -1
+        own_sessions = gatewaymode[own_start:own_end] if own_end >= 0 else ""
+        if (
+            "settings.Shared().GatewayMode" not in kept
+            or "if WebGateway.Load()" not in kept
+            or "if mobilepolicy.FullAdmin" not in kept
+            or "gatewaymode.Decide(false, containerKept, agentsHereKept)" not in kept
+            or "on := gatewayModeKept()" not in own_sessions
+        ):
+            raise SyncError("adapted gatewayModeKept lost Android privacy or upstream container policy")
     if "func webHandler(port, key, where string, box boxSignIn, page http.Handler) http.Handler" not in web:
         raise SyncError("adapted web.go no longer accepts the upstream where string")
     if "androidHostEditor(port, key, where, box," not in web:
