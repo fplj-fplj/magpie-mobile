@@ -1,10 +1,8 @@
-## Magpie-Mobile 0.1.84-upstream-v0.1.6572（自动同步候选）
+## Magpie-Mobile 0.1.85-upstream-v0.1.6572（桌面图标微调候选）
 
-- 上游核心：`v0.1.6318` → `v0.1.6572`。
-- 上游 revision：`6ce48423598afdd17ee0d89635116b55a4a78ba0` → `4f39ff2d8ead6f53c5de8dba0403d92046b48519`。
-- Android 宿主核心：`0.1.6572-androidhost.4`；应用 versionName `0.1.84-upstream-v0.1.6572`，versionCode `85`。
-- 自动适配保留维护分支既有 Android 宿主策略；实际兼容性以候选提交的 Actions 结果为准。
-- 自动发布门禁：候选提交须通过 GitHub Actions 的同提交最新 Validation attempt，其中 `regression` 与 `runtime-emulator` 均实际成功；固定签名、APK／核心载荷与发布附件 SHA-256 核对无误后方可发布 Release。任何验证失败均停止发布。
+- 保持既有网关图标路径、颜色与描边，只缩小桌面自适应图标中的图形比例并增加周围留白。
+- 应用 versionName `0.1.85-upstream-v0.1.6572`、versionCode `86`；Go 核心沿用 `0.1.6572-androidhost.4`。
+- 此候选须经同提交 GitHub Actions Validation、固定签名构建和产物摘要核验；发布为 prerelease，不替换 Latest。
 
 ## Magpie-Mobile 0.1.83-upstream-v0.1.6318（界面预发布候选）
 

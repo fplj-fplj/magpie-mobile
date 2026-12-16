@@ -15,7 +15,7 @@
 
 ## 顶栏与桌面图标
 
-页内 `AppSymbol`、`AppIcon` 的图形定义以及顶栏图标调用保持原样。桌面图标逐字复用顶栏 `GATEWAY` 的矢量路径，沿用圆头、圆角与原始描边比例，以暖米色为背景、深墨色为前景。
+页内 `AppSymbol`、`AppIcon` 与桌面图标共用原始 `GATEWAY` 矢量路径及描边样式；桌面图标仅缩小图形构图，为自适应图标增加留白，以暖米色为背景、深墨色为前景。
 
 `AndroidManifest.xml` 的 `icon` 和 `roundIcon` 引用 `mipmap/ic_launcher` 及 `mipmap/ic_launcher_round`。API 26 资源提供自适应图标；API 33 版本增加 `monochrome` 图层，供系统主题图标着色。前景的关键内容位于自适应图标安全区域内。
 
