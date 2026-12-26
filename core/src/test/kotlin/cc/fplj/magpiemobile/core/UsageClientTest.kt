@@ -103,6 +103,42 @@ class UsageClientTest {
     }
 
     @Test
+    fun ledgerRowsReadCurrentGatewayFieldsAndDiscardDiagnosticsAndAccountMetadata() {
+        val rows = UsageClient.parseUsageRecords("""
+            { "total": 4, "rows": [
+                {"t": "2026-11-08T15:00:00.123Z", "provider":"gateway", "model":"fast", "status":200,
+                 "ms":450, "in":100, "out":28, "cache_read":200, "reasoning":12,
+                 "providerAccount":"private-fixture", "callerKeyId":"private-fixture", "session":"private-fixture"},
+                {"ms":0, "in":0, "out":0, "status":429, "err":"private-fixture", "err_type":"private-fixture"},
+                {"status":499, "canceled":true},
+                {"source":"log", "model":"recorded"}
+            ]}
+        """.trimIndent())
+        assertEquals(4, rows.size)
+        assertEquals("2026-11-08T15:00:00.123Z", rows[0].timestamp)
+        assertEquals(450L, rows[0].durationMs)
+        assertEquals(128, rows[0].totalTokens)
+        assertTrue(rows[0].tokensKnown && rows[0].durationKnown)
+        assertTrue(rows[1].hasError && rows[1].tokensKnown && rows[1].durationKnown)
+        assertTrue(rows[2].canceled)
+        assertEquals(0, rows[3].statusCode)
+        assertTrue(!rows[3].durationKnown && !rows[3].tokensKnown)
+        assertTrue("private-fixture" !in rows.toString())
+    }
+
+    @Test
+    fun malformedLedgerValuesCannotFabricateSuccessOrOverflowCounts() {
+        val rows = UsageClient.parseUsageRecords("""
+            {"rows":[null, 7, {"status":{}, "in":2147483647, "out":1, "model":[], "ms":-1},
+                {"status":999, "tokens":{"total":[]}, "in":-2, "out":5}, {"status":502, "ms":15}]}
+        """.trimIndent())
+        assertEquals(listOf(0, 0, 502), rows.map { it.statusCode })
+        assertTrue(rows.none { it.tokensKnown })
+        assertTrue(!rows.first().durationKnown)
+        assertEquals(15L, rows.last().durationMs)
+    }
+
+    @Test
     fun parseUsageRecordsParsesNestedRequestsAndTokens() {
         val sampleJson = """
             {

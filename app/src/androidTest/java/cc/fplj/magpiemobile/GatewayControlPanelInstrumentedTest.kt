@@ -19,6 +19,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
 import cc.fplj.magpiemobile.core.GatewayEngineController.Phase
 import cc.fplj.magpiemobile.core.ModelEntry
+import cc.fplj.magpiemobile.core.UsageRecord
 import cc.fplj.magpiemobile.theme.MagpieTheme
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -36,6 +37,38 @@ class GatewayControlPanelInstrumentedTest {
         catalogValid = true, catalogSession = session, selectedModel = "a",
         models = listOf(ModelEntry("a", "云雀 · 快速", "Local", 8192), ModelEntry("b", "山雀 · 推理", "Local", 8192)),
     )
+
+    @Test fun usageFiltersAreLocalAndReadingMoreRequiresATap() {
+        val records = listOf(
+            UsageRecord(model = "swift-chat", statusCode = 200, durationMs = 320, totalTokens = 170),
+            UsageRecord(model = "daily-summary", statusCode = 429, durationMs = 65, hasError = true),
+            UsageRecord(model = "reason-2", statusCode = 200, durationMs = 840, totalTokens = 720),
+            UsageRecord(model = "local-cancel", statusCode = 499, durationMs = 460, canceled = true),
+            UsageRecord(model = "swift-vision", statusCode = 200, durationMs = 210, totalTokens = 80),
+        ).map { it.copy(provider = "Local", timestamp = "2026-11-08T15:00:00Z") }
+        val refreshes = mutableListOf<Int>()
+        compose.setContent {
+            MagpieTheme(darkTheme = false) {
+                Surface(Modifier.fillMaxSize()) {
+                    Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
+                        RequestActivity(true, UsageUiState(requests = records)) { refreshes.add(it) }
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("swift-vision").assertExists()
+        captureWorkspace("recent-requests.png")
+        compose.onNodeWithTag("request-filter-ERROR").performScrollTo().performClick()
+        compose.onNodeWithText("daily-summary").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("local-cancel").assertDoesNotExist()
+        compose.onNodeWithText("swift-vision").assertDoesNotExist()
+        compose.onNodeWithTag("request-filter-CANCELED").performScrollTo().performClick()
+        compose.onNodeWithText("local-cancel").assertExists()
+        compose.onNodeWithText("daily-summary").assertDoesNotExist()
+        assertTrue(refreshes.isEmpty())
+        compose.onNodeWithText("20 条").performScrollTo().performClick()
+        assertEquals(listOf(20), refreshes)
+    }
 
     @Test fun modelChoiceRetainsSessionAndAStalePickerClosesImmediately() {
         val connection = mutableStateOf(ready)

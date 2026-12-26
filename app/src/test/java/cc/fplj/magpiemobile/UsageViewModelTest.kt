@@ -59,6 +59,42 @@ class UsageViewModelTest {
     )
 
     @Test
+    fun canceledUnknownAndFailedRecordsAreNotCountedAsSuccess() {
+        val summary = summarizeRequests(listOf(
+            sample1, sample2.copy(statusCode = 429), UsageRecord(statusCode = 499, canceled = true, hasError = true),
+            UsageRecord(statusCode = 200, hasError = true), UsageRecord(), UsageRecord(statusCode = 301),
+        ))
+        assertEquals(1, summary.counts[RequestOutcome.SUCCESS])
+        assertEquals(2, summary.counts[RequestOutcome.ERROR])
+        assertEquals(1, summary.counts[RequestOutcome.CANCELED])
+        assertEquals(2, summary.counts[RequestOutcome.UNKNOWN])
+        assertEquals(2, summary.durationSamples)
+        assertEquals(525L, summary.meanMs)
+        assertEquals(205L, summary.tokens)
+        assertEquals(2, summary.tokenSamples)
+        assertEquals(2L * Int.MAX_VALUE, summarizeRequests(List(2) { UsageRecord(totalTokens = Int.MAX_VALUE) }).tokens)
+        assertEquals(null, summarizeRequests(listOf(UsageRecord())).meanMs)
+        assertEquals("11-08 23:00:00", requestTime(sample1.timestamp, java.time.ZoneOffset.ofHours(8)))
+        assertEquals("时间未知", requestTime("invalid"))
+    }
+
+    @Test
+    fun failedExpansionKeepsTheLastConfirmedWindowAndNeverExceedsIt() = runTest(testDispatcher) {
+        val vm = UsageViewModel(requestsReader = { limit ->
+            if (limit == 50) error("offline")
+            List(80) { sample1 }
+        })
+        vm.refresh(20)
+        advanceUntilIdle()
+        assertEquals(20, vm.state.value.requests.size)
+        vm.refresh(50)
+        advanceUntilIdle()
+        assertEquals(20, vm.state.value.requestLimit)
+        assertEquals(20, vm.state.value.requests.size)
+        assertTrue(vm.state.value.error.isNotBlank())
+    }
+
+    @Test
     fun refreshLoadsRequestsSuccessfully() = runTest(testDispatcher) {
         val vm = UsageViewModel(
             requestsReader = { listOf(sample1, sample2) }

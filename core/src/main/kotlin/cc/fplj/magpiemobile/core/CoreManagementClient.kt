@@ -186,7 +186,7 @@ class CoreManagementClient(
     fun recentRequests(limit: Int = 5): List<UsageRecord> {
         require(limit in 1..50) { "limit 必须在 1..50" }
         val body = transport.request("GET", "/api/usage/requests?limit=$limit")
-        return UsageClient.parseUsageRecords(body)
+        return UsageClient.parseUsageRecords(body).take(limit)
     }
 
     private fun <T> decode(block: () -> T): T = try {

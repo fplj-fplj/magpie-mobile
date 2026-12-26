@@ -19,6 +19,7 @@ import kotlinx.coroutines.withContext
 data class UsageUiState(
     val loading: Boolean = false,
     val requests: List<UsageRecord> = emptyList(),
+    val requestLimit: Int = 5,
     val error: String = "",
     val insightsLoading: Boolean = false,
     /** 原始洞察 JSON；上游 schema 未钉死，UI 侧弹性解析展示。 */
@@ -78,9 +79,9 @@ class UsageViewModel(
         mutable.update { it.copy(loading = true, error = "") }
         requestsJob = viewModelScope.launch {
             try {
-                val list = requestsReader(boundedLimit)
+                val list = requestsReader(boundedLimit).take(boundedLimit)
                 if (generation == requestGeneration) {
-                    mutable.update { it.copy(loading = false, requests = list) }
+                    mutable.update { it.copy(loading = false, requests = list, requestLimit = boundedLimit) }
                 }
             } catch (e: CancellationException) {
                 throw e

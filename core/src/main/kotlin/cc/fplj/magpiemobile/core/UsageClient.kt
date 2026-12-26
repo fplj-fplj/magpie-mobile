@@ -4,9 +4,10 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import java.net.HttpURLConnection
 import java.net.URL
@@ -17,9 +18,13 @@ data class UsageRecord(
     val timestamp: String = "",
     val model: String = "default",
     val provider: String = "",
-    val statusCode: Int = 200,
+    val statusCode: Int = 0,
     val durationMs: Long = 0,
     val totalTokens: Int = 0,
+    val canceled: Boolean = false,
+    val hasError: Boolean = false,
+    val tokensKnown: Boolean = totalTokens > 0,
+    val durationKnown: Boolean = durationMs > 0,
 )
 
 /**
@@ -37,7 +42,7 @@ class UsageClient(private val config: GatewayConfig) {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    /** 近期请求原始 JSON：limit 上限保守取 50（仪表盘只显示 5，导出走专门通道）。 */
+    /** 近期请求原始 JSON，最多读取 50 条。 */
     fun recentRequests(limit: Int = 5): String {
         require(limit in 1..50) { "limit 必须在 1..50" }
         val cookie = config.adminCookie
@@ -99,49 +104,44 @@ class UsageClient(private val config: GatewayConfig) {
             val array = when (element) {
                 is JsonArray -> element
                 is JsonObject -> {
-                    val reqs = element["requests"] ?: element["data"] ?: element["items"]
+                    val reqs = element["rows"] ?: element["requests"] ?: element["data"] ?: element["items"]
                     reqs as? JsonArray ?: JsonArray(emptyList())
                 }
                 else -> JsonArray(emptyList())
             }
             return array.mapNotNull { item ->
                 val obj = item as? JsonObject ?: return@mapNotNull null
-                val id = obj["id"]?.jsonPrimitive?.contentOrNull.orEmpty()
-                val timestamp = obj["timestamp"]?.jsonPrimitive?.contentOrNull
-                    ?: obj["time"]?.jsonPrimitive?.contentOrNull
-                    ?: obj["created_at"]?.jsonPrimitive?.contentOrNull
-                    ?: ""
-                val model = obj["model"]?.jsonPrimitive?.contentOrNull
-                    ?: obj["model_id"]?.jsonPrimitive?.contentOrNull
-                    ?: "unknown"
-                val provider = obj["provider"]?.jsonPrimitive?.contentOrNull
-                    ?: obj["provider_id"]?.jsonPrimitive?.contentOrNull
-                    ?: ""
-                val statusCode = obj["status"]?.jsonPrimitive?.intOrNull
-                    ?: obj["statusCode"]?.jsonPrimitive?.intOrNull
-                    ?: obj["code"]?.jsonPrimitive?.intOrNull
-                    ?: 200
-                val durationMs = obj["duration"]?.jsonPrimitive?.longOrNull
-                    ?: obj["durationMs"]?.jsonPrimitive?.longOrNull
-                    ?: obj["latency"]?.jsonPrimitive?.longOrNull
-                    ?: 0L
-                val tokens = obj["total_tokens"]?.jsonPrimitive?.intOrNull
-                    ?: obj["tokens"]?.let { tok ->
-                        if (tok is JsonObject) {
-                            tok["total"]?.jsonPrimitive?.intOrNull
-                                ?: tok["total_tokens"]?.jsonPrimitive?.intOrNull
-                        } else {
-                            tok.jsonPrimitive.intOrNull
-                        }
-                    } ?: 0
+                // The pinned usageapi.Ledger embeds usage.Record. Copy only the fields
+                // used by the panel, never upstream diagnostics, identities or bodies.
+                fun field(name: String) = obj[name] as? JsonPrimitive
+                fun text(vararg keys: String): String = keys.firstNotNullOfOrNull {
+                    field(it)?.contentOrNull?.takeIf(String::isNotBlank)
+                }.orEmpty()
+                val status = field("status")?.intOrNull ?: field("statusCode")?.intOrNull ?: field("code")?.intOrNull
+                val duration = (field("ms")?.longOrNull ?: field("duration")?.longOrNull
+                    ?: field("durationMs")?.longOrNull ?: field("latency")?.longOrNull)?.takeIf { it >= 0L }
+                val nested = obj["tokens"] as? JsonObject
+                val total = field("total_tokens")?.intOrNull ?: field("tokens")?.intOrNull
+                    ?: (nested?.get("total") as? JsonPrimitive)?.intOrNull
+                    ?: (nested?.get("total_tokens") as? JsonPrimitive)?.intOrNull
+                // Keep the same input + output convention as usage.Totals.Tokens().
+                val incoming = field("in")?.intOrNull?.takeIf { it >= 0 }
+                val outgoing = field("out")?.intOrNull?.takeIf { it >= 0 }
+                val tokens = total?.takeIf { it >= 0 } ?: if (incoming != null && outgoing != null) {
+                    (incoming.toLong() + outgoing).takeIf { it <= Int.MAX_VALUE }?.toInt()
+                } else null
                 UsageRecord(
-                    id = id,
-                    timestamp = timestamp,
-                    model = model,
-                    provider = provider,
-                    statusCode = statusCode,
-                    durationMs = durationMs,
-                    totalTokens = tokens
+                    id = text("id"),
+                    timestamp = text("t", "timestamp", "time", "created_at"),
+                    model = text("model", "model_id", "req").ifBlank { "unknown" },
+                    provider = text("provider", "provider_id"),
+                    statusCode = status?.takeIf { it in 100..599 } ?: 0,
+                    durationMs = duration ?: 0L,
+                    totalTokens = tokens ?: 0,
+                    canceled = field("canceled")?.booleanOrNull == true,
+                    hasError = text("err", "err_type").isNotEmpty(),
+                    tokensKnown = tokens != null,
+                    durationKnown = duration != null,
                 )
             }
         }
