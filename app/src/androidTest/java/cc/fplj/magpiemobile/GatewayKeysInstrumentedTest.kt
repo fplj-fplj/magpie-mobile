@@ -6,14 +6,18 @@ import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -53,18 +57,21 @@ class GatewayKeysInstrumentedTest {
         compose.setContent {
             MagpieTheme(darkTheme = false) {
                 Surface(Modifier.fillMaxSize()) {
-                    GatewayEndpointCard(
-                        running = true,
-                        clientReady = true,
-                        maskedGatewayKey = oldMaskedKey,
-                        defaultModel = "fake-echo",
-                        expectedSession = displayedSession.value,
-                        copyGatewayKeyIfCurrent = copyForLiveSession,
-                    )
+                    Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp)) {
+                        GatewayEndpointCard(
+                            running = true,
+                            clientReady = true,
+                            maskedGatewayKey = oldMaskedKey,
+                            defaultModel = "fake-echo",
+                            expectedSession = displayedSession.value,
+                            copyGatewayKeyIfCurrent = copyForLiveSession,
+                        )
+                    }
                 }
             }
         }
         compose.waitForIdle()
+        captureWorkspace("app-connection.png")
         val oldCopy = checkNotNull(compose.onNodeWithText("复制 API Key").fetchSemanticsNode()
             .config[SemanticsActions.OnClick].action)
         compose.runOnUiThread {
@@ -75,10 +82,12 @@ class GatewayKeysInstrumentedTest {
             displayedSession.value = NEXT
         }
         compose.waitForIdle()
-        compose.onNodeWithText("复制 API Key").performClick()
+        compose.onNodeWithText("复制模型 ID").performScrollTo().performClick()
+        compose.runOnUiThread { assertEquals("fake-echo", clipboard.primaryClip?.getItemAt(0)?.text?.toString()) }
+        compose.onNodeWithText("复制 API Key").performScrollTo().performClick()
         compose.runOnUiThread { assertSensitiveClipboard(clipboard, currentKey) }
 
-        compose.onNodeWithText("复制测试 cURL").performClick()
+        compose.onNodeWithText("复制测试 cURL").performScrollTo().performClick()
         var curl = ""
         compose.runOnUiThread {
             curl = clipboard.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
@@ -87,7 +96,7 @@ class GatewayKeysInstrumentedTest {
         assertFalse(curl.contains(oldMaskedKey))
         compose.runOnUiThread { assertSensitiveClipboard(clipboard, curl) }
 
-        compose.onNodeWithText("复制 Base URL").performClick()
+        compose.onNodeWithText("复制 Base URL").performScrollTo().performClick()
         var baseUrl = ""
         compose.runOnUiThread {
             baseUrl = clipboard.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
@@ -122,12 +131,31 @@ class GatewayKeysInstrumentedTest {
         }
     }
 
+    @Test fun invalidAliasesAreNeverPartiallySubmitted() {
+        withPanel { source ->
+            compose.onNodeWithText("限制").performScrollTo().performClick()
+            compose.onNodeWithText("模型别名").performScrollTo().performTextReplacement("a=local/one\nbroken")
+            compose.onNodeWithText("保存").assertIsNotEnabled()
+            compose.onNodeWithText("模型别名").performTextReplacement("a=local/one\na=local/two")
+            compose.onNodeWithText("保存").assertIsNotEnabled()
+            assertFalse(source.calls.any { it.startsWith("update") })
+            compose.onNodeWithText("模型别名").performTextReplacement("a=local/one\nb=local/two")
+            compose.onNodeWithText("保存").performClick()
+            compose.waitForIdle()
+            assertEquals(listOf("update:${FIRST.epoch}:ALIASES", "update:${FIRST.epoch}:TIER"), source.calls.filter { it.startsWith("update") })
+        }
+    }
+
     @Test fun disconnectClearsCreatedSecretAndNameDraftBeforeReconnection() {
         withPanel { source ->
             compose.onNodeWithText("客户端名称").performScrollTo().performTextReplacement("Personal client")
             compose.onNodeWithText("生成 Key").performScrollTo().performClick()
             compose.onNodeWithText("新密钥生成成功！").performScrollTo().assertIsDisplayed()
+            assertTrue(compose.onAllNodes(hasText(SECRET, substring = true)).fetchSemanticsNodes().isEmpty())
+            compose.onNodeWithText("查看 15 秒").performScrollTo().performClick()
             assertTrue(compose.onAllNodes(hasText(SECRET, substring = true)).fetchSemanticsNodes().isNotEmpty())
+            compose.onNodeWithText("隐藏密钥").performClick()
+            assertTrue(compose.onAllNodes(hasText(SECRET, substring = true)).fetchSemanticsNodes().isEmpty())
             val clipboard = compose.activity.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
             compose.runOnUiThread {
                 assertSensitiveClipboard(clipboard, SECRET)
@@ -183,7 +211,7 @@ class GatewayKeysInstrumentedTest {
             val state by source.vm.state.collectAsStateWithLifecycle()
             MagpieTheme(darkTheme = false) {
                 Surface(Modifier.fillMaxSize()) {
-                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                    Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp)) {
                         GatewayKeysCard(source.ready.value, source.vm, state)
                     }
                 }

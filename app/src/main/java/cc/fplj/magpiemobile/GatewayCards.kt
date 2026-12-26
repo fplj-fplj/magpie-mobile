@@ -1,99 +1,32 @@
 package cc.fplj.magpiemobile
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import cc.fplj.magpiemobile.core.GatewayEngineController
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.SecureFlagPolicy
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import cc.fplj.magpiemobile.core.KeyLimit
 import cc.fplj.magpiemobile.core.RegisteredGatewayKey
-import cc.fplj.magpiemobile.core.SecretRedactor
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import cc.fplj.magpiemobile.theme.UiSpacing
+import kotlinx.coroutines.delay
 
-internal const val GATEWAY_BASE_URL = "http://127.0.0.1:3425/v1"
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun GatewayEndpointCard(
-    running: Boolean,
-    clientReady: Boolean,
-    maskedGatewayKey: String?,
-    defaultModel: String,
-    expectedSession: ProviderSessionKey? = null,
-    copyGatewayKeyIfCurrent: (ProviderSessionKey, (String) -> Unit) -> Boolean =
-        NativeCoreSession::copyGatewayKeyIfCurrent,
-) {
-    val clipboard = LocalClipboardManager.current
-    val sensitiveClipboard = rememberSensitiveClipboardManager()
-    var notice by remember(expectedSession, clientReady) { mutableStateOf("") }
-    ContentCard {
-            Text("网关接入与本地端点", style = MaterialTheme.typography.titleMedium)
-            Text(
-                if (running) "网关正在运行，监听地址：$GATEWAY_BASE_URL"
-                else "网关未运行；启动后将在 $GATEWAY_BASE_URL 提供本地标准服务。",
-                style = MaterialTheme.typography.bodyMedium
-            )
-            Text(
-                "协议：兼容 OpenAI API 标准规范（/v1/chat/completions 与 /v1/models）。手机本地其他 AI 客户端（如 Chatbox、NextChat、OpenCat 等）配置此 Base URL 即可直接通过本网关调用。",
-                style = MaterialTheme.typography.bodySmall
-            )
-            if (running) {
-                if (clientReady && expectedSession != null && maskedGatewayKey != null) {
-                    Text("当前内置客户端 Key：$maskedGatewayKey (有效已就绪)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                } else {
-                    Text("核心安全连接验证中，正在核对客户端密钥…", style = MaterialTheme.typography.labelSmall)
-                }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = {
-                        clipboard.setText(AnnotatedString(GATEWAY_BASE_URL))
-                        notice = "已复制网关 Base URL：$GATEWAY_BASE_URL"
-                    }) {
-                        Text("复制 Base URL")
-                    }
-                    OutlinedButton(
-                        enabled = clientReady && expectedSession != null,
-                        onClick = {
-                            val session = expectedSession ?: return@OutlinedButton
-                            val copied = copyGatewayKeyIfCurrent(session) { key ->
-                                sensitiveClipboard.setText(AnnotatedString(key))
-                            }
-                            notice = if (copied) "已复制当前网关 API Key 到剪贴板，可粘贴至第三方应用"
-                            else "核心连接已变化，请重试"
-                        }
-                    ) {
-                        Text("复制 API Key")
-                    }
-                    OutlinedButton(
-                        enabled = clientReady && expectedSession != null,
-                        onClick = {
-                            val session = expectedSession ?: return@OutlinedButton
-                            val copied = copyGatewayKeyIfCurrent(session) { key ->
-                                val model = defaultModel.ifBlank { "default" }
-                                val curlCmd = """curl -X POST $GATEWAY_BASE_URL/chat/completions -H "Content-Type: application/json" -H "Authorization: Bearer $key" -d '{"model":"$model","messages":[{"role":"user","content":"Hello"}]}'"""
-                                sensitiveClipboard.setText(AnnotatedString(curlCmd))
-                            }
-                            notice = if (copied) "已复制测试 cURL（内嵌有效网关 Key），终端粘贴回车即可测试"
-                            else "核心连接已变化，请重试"
-                        }
-                    ) {
-                        Text("复制测试 cURL")
-                    }
-                }
-            }
-            if (notice.isNotEmpty()) {
-                Text(notice, color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.bodySmall)
-            }
+internal fun matchingClientKeys(keys: List<RegisteredGatewayKey>, query: String): List<RegisteredGatewayKey> {
+    val term = query.trim()
+    if (term.isEmpty()) return keys
+    return keys.filter { item ->
+        item.name.contains(term, true) || item.id.contains(term, true) ||
+            item.models.any { it.contains(term, true) } || item.aliases.keys.any { it.contains(term, true) }
     }
 }
-
 
 @Composable
 internal fun GatewayKeysCard(
@@ -101,155 +34,191 @@ internal fun GatewayKeysCard(
     viewModel: GatewayKeysViewModel,
     keysState: GatewayKeysUiState,
 ) {
-    val clipboard = rememberSensitiveClipboardManager()
-    var notice by remember(keysState.session, clientReady) { mutableStateOf("") }
-    var newKeyName by remember(keysState.session, clientReady) { mutableStateOf("") }
-    var editingKey by remember(keysState.session, clientReady) { mutableStateOf<RegisteredGatewayKey?>(null) }
-
-    ContentCard {
-            Text("网关密钥管理 (Caller Keys)", style = MaterialTheme.typography.titleMedium)
-            Text(
-                "所有访问网关的客户端均需有效密钥鉴权。您可在此为不同外部应用（如 Chatbox、NextChat、OpenCat 或自动化脚本）查看、复制或签发专属客户端密钥。",
-                style = MaterialTheme.typography.bodySmall
-            )
-
-            if (!clientReady) {
-                Text("请先启动网关并完成核心安全连接；就绪后可管理与新增密钥。", style = MaterialTheme.typography.bodySmall)
-            } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("已登记密钥 (" + keysState.keys.size + ")", style = MaterialTheme.typography.titleSmall)
-                    TextButton(enabled = !keysState.loading, onClick = viewModel::refresh) {
-                        Text(if (keysState.loading) "刷新中…" else "刷新列表")
-                    }
-                }
-
-                if (keysState.keys.isEmpty() && !keysState.loading) {
-                    Text("暂无其他密钥记录。", style = MaterialTheme.typography.bodySmall)
-                } else {
-                    keysState.keys.forEach { key ->
-                        Surface(
-                            shape = MaterialTheme.shapes.small,
-                            tonalElevation = 1.dp,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(key.name, style = MaterialTheme.typography.bodyMedium)
-                                    Text(
-                                        "ID: " + key.id.take(12) + "…" + (if (key.readOnly) " · 只读" else "") + (if (key.off) " · 已停用" else ""),
-                                        style = MaterialTheme.typography.labelSmall
-                                    )
-                                    key.limit?.let { l ->
-                                        Text(limitSummary(l), style = MaterialTheme.typography.labelSmall)
-                                    }
-                                    if (key.moreLimits.isNotEmpty()) {
-                                        Text("另有 " + key.moreLimits.size + " 个额度窗口", style = MaterialTheme.typography.labelSmall)
-                                    }
-                                    if (key.models.isNotEmpty()) {
-                                        Text("模型白名单：" + key.models.joinToString(", ").take(56) + if (key.models.joinToString().length > 56) "…" else "", style = MaterialTheme.typography.labelSmall)
-                                    }
-                                    if (key.aliases.isNotEmpty()) {
-                                        Text("模型别名：" + key.aliases.size + " 项", style = MaterialTheme.typography.labelSmall)
-                                    }
-                                    if (key.serviceTier.isNotBlank()) {
-                                        Text("服务档：" + key.serviceTier, style = MaterialTheme.typography.labelSmall)
-                                    }
-                                    if (key.maxConcurrency > 0) {
-                                        Text("并发上限：" + key.maxConcurrency, style = MaterialTheme.typography.labelSmall)
-                                    }
-                                }
-                                Column(horizontalAlignment = Alignment.End) {
-                                    OutlinedButton(
-                                        enabled = !key.off && !keysState.loading,
-                                        onClick = {
-                                            viewModel.copyKey(key.id, expectedSession = keysState.session) { secret ->
-                                                clipboard.setText(AnnotatedString(secret))
-                                                notice = "已复制密钥 [" + key.name + "] 到剪贴板"
-                                            }
-                                        }
-                                    ) {
-                                        Text("复制 Key")
-                                    }
-                                    TextButton(
-                                        enabled = !key.off && !keysState.loading && !keysState.needsRefresh,
-                                        onClick = { editingKey = key }
-                                    ) {
-                                        Text("限制")
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-
-                Text("新增客户端专用密钥", style = MaterialTheme.typography.titleSmall)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedTextField(
-                        value = newKeyName,
-                        onValueChange = { newKeyName = it },
-                        modifier = Modifier.weight(1f),
-                        singleLine = true,
-                        placeholder = { Text("例如：Chatbox 或 Termux") },
-                        label = { Text("客户端名称") }
-                    )
-                    Button(
-                        enabled = newKeyName.isNotBlank() && !keysState.loading && !keysState.needsRefresh,
-                        onClick = {
-                            val nameToCreate = newKeyName.trim()
-                            viewModel.createKey(nameToCreate, expectedSession = keysState.session) { created ->
-                                clipboard.setText(AnnotatedString(created.secret))
-                                notice = "成功生成并复制新密钥 [" + created.name + "]"
-                                newKeyName = ""
-                            }
-                        }
-                    ) {
-                        Text("生成 Key")
-                    }
-                }
-
-                if (keysState.newlyCreatedKey != null) {
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("新密钥生成成功！", style = MaterialTheme.typography.titleSmall)
-                            Text("名称：" + keysState.newlyCreatedKey.name, style = MaterialTheme.typography.bodySmall)
-                            Text("密钥（已复制）：" + keysState.newlyCreatedKey.secret, style = MaterialTheme.typography.labelMedium)
-                            Text("请及时粘贴至第三方客户端保存；后续亦可随时点击“复制 Key”重新获取。", style = MaterialTheme.typography.labelSmall)
-                            TextButton(onClick = viewModel::dismissNewKeyDialog) {
-                                Text("知道了")
-                            }
-                        }
-                    }
-                }
-
-                if (keysState.error.isNotEmpty()) {
-                    Text(keysState.error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                }
-                if (notice.isNotEmpty()) {
-                    Text(notice, color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.bodySmall)
-                }
-            }
+    val session = keysState.session
+    if (!clientReady || session == null) {
+        SectionCard("客户端密钥") {
+            Text("请启动网关并完成连接，再为不同应用签发和管理密钥。", style = MaterialTheme.typography.bodyMedium)
+        }
+        return
     }
-    editingKey?.takeIf { clientReady }?.let { key ->
-        KeyRestrictionsDialog(key = key, viewModel = viewModel, keysState = keysState, onDismiss = { editingKey = null })
+    val clipboard = rememberSensitiveClipboardManager()
+    var notice by remember(session) { mutableStateOf("") }
+    var newKeyName by remember(session) { mutableStateOf("") }
+    var editingKey by remember(session) { mutableStateOf<RegisteredGatewayKey?>(null) }
+    var search by remember(session) { mutableStateOf("") }
+    var lastCopiedId by remember(session) { mutableStateOf<String?>(null) }
+    val canWrite = !keysState.loading && !keysState.needsRefresh
+    val displayed = remember(keysState.keys, search) { matchingClientKeys(keysState.keys, search) }
+    fun copyKeyText(secret: String, name: String) {
+        notice = try {
+            clipboard.setText(AnnotatedString(secret))
+            "已复制「$name」的密钥。"
+        } catch (_: Exception) { "写入剪贴板失败，请重新复制。" }
+    }
+    val feedbackMessage = notice.ifBlank { keysState.notice }
+    SectionCard("新增客户端密钥") {
+        Text("为不同应用分别签发密钥，便于单独管理权限。生成后自动复制到剪贴板。",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedTextField(
+            value = newKeyName, onValueChange = { newKeyName = it }, singleLine = true,
+            modifier = Modifier.fillMaxWidth(), enabled = !keysState.loading,
+            placeholder = { Text("例如 Chatbox 或 Termux") }, label = { Text("客户端名称") },
+        )
+        Button(
+            enabled = newKeyName.isNotBlank() && canWrite,
+            modifier = Modifier.heightIn(min = UiSpacing.touch),
+            onClick = {
+                notice = ""
+                lastCopiedId = null
+                viewModel.createKey(newKeyName.trim(), expectedSession = session) { created ->
+                    copyKeyText(created.secret, created.name)
+                    newKeyName = ""
+                    search = ""
+                }
+            },
+        ) {
+            AppIcon(AppSymbol.ADD)
+            Spacer(Modifier.width(UiSpacing.tiny))
+            Text("生成 Key")
+        }
+        keysState.newlyCreatedKey?.let { created ->
+            key(session, created.id) { CreatedClientKey(created, viewModel::dismissNewKeyDialog) }
+        }
+        if (keysState.error.isNotEmpty()) {
+            Text(keysState.error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        }
+        if (feedbackMessage.isNotEmpty() && (lastCopiedId == null || displayed.none { it.id == lastCopiedId })) {
+            Text(feedbackMessage, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        }
+    }
+    ContentCard {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("已登记 · ${keysState.keys.size}", style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.weight(1f).semantics { heading() })
+            IconButton(enabled = !keysState.loading, onClick = { notice = ""; viewModel.refresh() }) {
+                AppIcon(AppSymbol.REFRESH, description = "刷新列表")
+            }
+        }
+        if (keysState.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (keysState.keys.size > 4 || search.isNotEmpty()) {
+            ListSearchField(search, { search = it }, "搜索名称、ID、模型或别名")
+        }
+        if (displayed.isEmpty() && !keysState.loading) {
+            Text(if (search.isNotBlank()) "没有匹配的客户端密钥。" else "暂无已登记密钥。",
+                style = MaterialTheme.typography.bodySmall)
+        }
+        displayed.forEach { item ->
+            ClientKeyRow(item, canCopy = !keysState.loading, canWrite = canWrite,
+                onCopy = {
+                    notice = ""
+                    lastCopiedId = item.id
+                    viewModel.copyKey(item.id, expectedSession = session) { copyKeyText(it, item.name) }
+                },
+                onEdit = { notice = ""; lastCopiedId = null; editingKey = item },
+            )
+            if (lastCopiedId == item.id && feedbackMessage.isNotEmpty()) {
+                Text(feedbackMessage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            }
+        }
+    }
+    editingKey?.let { item ->
+        KeyRestrictionsDialog(key = item, viewModel = viewModel, keysState = keysState, onDismiss = { editingKey = null })
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CreatedClientKey(created: RegisteredGatewayKey, onDismiss: () -> Unit) {
+    var revealed by remember(created) { mutableStateOf(false) }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) {
+        if (revealed) {
+            revealed = false
+            onDismiss()
+        }
+    }
+    LaunchedEffect(revealed) {
+        if (revealed) {
+            delay(15_000)
+            revealed = false
+            onDismiss()
+        }
+    }
+    Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.primaryContainer) {
+        Column(Modifier.fillMaxWidth().padding(UiSpacing.inset), verticalArrangement = Arrangement.spacedBy(UiSpacing.tiny)) {
+            Text("新密钥生成成功！", style = MaterialTheme.typography.titleSmall)
+            Text(created.name, style = MaterialTheme.typography.bodyMedium)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(UiSpacing.small)) {
+                TextButton(onClick = { revealed = true }) { Text("查看 15 秒") }
+                TextButton(onClick = onDismiss) { Text("知道了") }
+            }
+        }
+    }
+    if (revealed) {
+        AlertDialog(
+            properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
+            onDismissRequest = { revealed = false },
+            title = { Text("客户端密钥") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(UiSpacing.small)) {
+                    Text(created.secret, style = MaterialTheme.typography.bodyLarge)
+                    Text("15 秒后或离开应用时自动隐藏。", style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = { TextButton(onClick = { revealed = false }) { Text("隐藏密钥") } },
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ClientKeyRow(
+    item: RegisteredGatewayKey, canCopy: Boolean, canWrite: Boolean, onCopy: () -> Unit, onEdit: () -> Unit,
+) {
+    val metadata = buildList {
+        add("ID " + item.id.take(12) + if (item.id.length > 12) "…" else "")
+        if (item.readOnly) add("只读")
+        if (item.off) add("已停用")
+        item.expires?.takeIf { it.isNotBlank() }?.let { add("到期 $it") }
+        if (item.maxConcurrency > 0) add("并发上限 ${item.maxConcurrency}")
+        if (item.serviceTier.isNotBlank()) add(item.serviceTier)
+    }
+    Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerLowest) {
+        Column(Modifier.fillMaxWidth().padding(UiSpacing.inset), verticalArrangement = Arrangement.spacedBy(UiSpacing.tiny)) {
+            Text(item.name, style = MaterialTheme.typography.titleMedium)
+            Text(metadata.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            item.limit?.let { Text(limitSummary(it), style = MaterialTheme.typography.labelSmall) }
+            if (item.moreLimits.isNotEmpty()) Text("另有 ${item.moreLimits.size} 个额度窗口", style = MaterialTheme.typography.labelSmall)
+            if (item.models.isNotEmpty()) Text("允许模型 · " + item.models.joinToString(", "),
+                maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
+            if (item.aliases.isNotEmpty()) Text("${item.aliases.size} 个模型别名", style = MaterialTheme.typography.labelSmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(UiSpacing.small)) {
+                OutlinedButton(enabled = !item.off && canCopy, onClick = onCopy) { Text("复制 Key") }
+                TextButton(enabled = !item.off && canWrite, onClick = onEdit) { Text("限制") }
+            }
+        }
     }
 }
 
 
-/** A1：密钥限制编辑对话框（models-key / aliases-key / tier-key）。 */
+/** Never submit just the valid subset of an edited alias map. */
+internal fun parseClientAliases(text: String): Map<String, String>? {
+    val result = linkedMapOf<String, String>()
+    for (line in text.lineSequence()) {
+        if (line.isBlank()) continue
+        val separator = line.indexOf('=')
+        if (separator <= 0) return null
+        val alias = line.substring(0, separator).trim()
+        val target = line.substring(separator + 1).trim()
+        if (alias.isEmpty() || target.isEmpty() || alias in result) return null
+        result[alias] = target
+    }
+    return result
+}
+
 @Composable
 private fun KeyRestrictionsDialog(
     key: RegisteredGatewayKey,
@@ -260,57 +229,63 @@ private fun KeyRestrictionsDialog(
     var modelsText by remember { mutableStateOf(key.models.joinToString(", ")) }
     var aliasesText by remember { mutableStateOf(key.aliases.entries.joinToString("\n") { it.key + "=" + it.value }) }
     var tierText by remember { mutableStateOf(key.serviceTier) }
+    val parsedAliases = remember(aliasesText) { parseClientAliases(aliasesText) }
+    var updating by remember(keysState.session, key.id) { mutableStateOf(false) }
+    LaunchedEffect(keysState.loading, keysState.needsRefresh, keysState.error) {
+        if (!keysState.loading) updating = false
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
-            Button(enabled = !keysState.loading && !keysState.needsRefresh, onClick = {
-                val models = modelsText.split(',', '，', ' ').map { it.trim() }.filter { it.isNotBlank() }.distinct()
-                val aliases = aliasesText.lines().mapNotNull { line ->
-                    val idx = line.indexOf('=')
-                    if (idx > 0) {
-                        val name = line.substring(0, idx).trim()
-                        val target = line.substring(idx + 1).trim()
-                        if (name.isNotBlank() && target.isNotBlank()) name to target else null
-                    } else null
-                }.toMap()
+            Button(enabled = !updating && !keysState.loading && !keysState.needsRefresh && parsedAliases != null, onClick = {
+                updating = true
+                val models = modelsText.split(',', '，', ' ', '\n', '\t', '\r').map { it.trim() }.filter { it.isNotBlank() }.distinct()
+                val aliases = parsedAliases ?: return@Button
                 viewModel.updateKeyRestrictions(key.id, models, aliases, tierText.trim(),
                     expectedSession = keysState.session, onDone = onDismiss)
             }) {
                 Text("保存")
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+        dismissButton = { TextButton(enabled = !updating, onClick = onDismiss) { Text("取消") } },
         title = { Text("编辑密钥限制 · " + key.name) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(UiSpacing.small)) {
                 if (keysState.error.isNotEmpty()) {
                     Text(keysState.error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
                 if (keysState.needsRefresh) {
-                    TextButton(enabled = !keysState.loading, onClick = viewModel::refresh) { Text("刷新列表核对") }
+                    TextButton(enabled = !keysState.loading, onClick = { onDismiss(); viewModel.refresh() }) { Text("刷新列表核对") }
                 }
                 OutlinedTextField(
-                    enabled = !keysState.loading && !keysState.needsRefresh,
+                    enabled = !updating && !keysState.loading && !keysState.needsRefresh,
                     value = modelsText,
                     onValueChange = { modelsText = it },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("模型白名单（逗号分隔；留空=不修改）") },
+                    label = { Text("允许的模型") },
+                    supportingText = { Text("用逗号或换行分隔，留空保留原设置。") },
                 )
                 OutlinedTextField(
-                    enabled = !keysState.loading && !keysState.needsRefresh,
+                    enabled = !updating && !keysState.loading && !keysState.needsRefresh,
                     value = aliasesText,
                     onValueChange = { aliasesText = it },
                     modifier = Modifier.fillMaxWidth(),
                     minLines = 2,
-                    label = { Text("模型别名（每行 名称=provider/model；留空=不修改）") },
+                    label = { Text("模型别名") },
+                    isError = parsedAliases == null,
+                    supportingText = {
+                        Text(if (parsedAliases == null) "请检查格式，每个别名只可填写一次。"
+                            else "每行填写 名称=提供商/模型，留空保留原设置。")
+                    },
                 )
                 OutlinedTextField(
-                    enabled = !keysState.loading && !keysState.needsRefresh,
+                    enabled = !updating && !keysState.loading && !keysState.needsRefresh,
                     value = tierText,
                     onValueChange = { tierText = it },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    label = { Text("服务档（standard/priority/ultrafast；清空=跟随请求）") },
+                    label = { Text("服务档") },
+                    supportingText = { Text("standard / priority / ultrafast，留空跟随请求。") },
                 )
             }
         },
