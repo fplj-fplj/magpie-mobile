@@ -6,9 +6,9 @@
 
 当前稳定 Latest 为 0.1.81；请从 [GitHub Latest Release](https://github.com/fplj-fplj/magpie-mobile/releases/latest) 获取当前 tag 与 APK。以下是最近一条详细验收记录，当前仅作历史证据。
 
-## 预发布候选：0.1.85-upstream-v0.1.6572
+## 预发布候选：0.1.86-upstream-v0.1.6572
 
-候选基于 Magpie `v0.1.6572`，保留原桌面网关图标，只缩小图形并增加留白。此版本待 GitHub Actions 验证及签名构建通过后发布为 prerelease，不替换稳定 Latest。
+候选基于 Magpie v0.1.6572。聊天预设输入现按字段合并，模型参考目录支持搜索与图像筛选，网关接入示例可复制安全编码后的请求，客户端密钥默认隐藏并支持搜索与限制编辑。路由页面增加官方配置入口和仅本机运行的轮询演示。候选待 GitHub Actions 验证、固定签名构建及 APK 摘要核对通过后发布为 prerelease，不替换稳定 Latest。
 
 ## 历史验收记录：0.1.79-upstream-v0.1.5643
 
