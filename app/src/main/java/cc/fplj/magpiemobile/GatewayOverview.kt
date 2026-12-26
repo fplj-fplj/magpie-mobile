@@ -2,21 +2,14 @@ package cc.fplj.magpiemobile
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.background
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.semantics.testTagsAsResourceId
 import cc.fplj.magpiemobile.core.GatewayEngineController
 import cc.fplj.magpiemobile.theme.UiSpacing
 
@@ -87,26 +80,15 @@ internal fun DestinationGroup(
 }
 
 @Composable
-private fun GatewayMetric(
-    label: String,
-    value: String,
-    modifier: Modifier = Modifier,
-    prominent: Boolean = false,
-) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(UiSpacing.tiny)) {
-        Text(label, style = MaterialTheme.typography.labelSmall)
-        Text(value, style = if (prominent) MaterialTheme.typography.displaySmall else MaterialTheme.typography.labelLarge)
-    }
-}
-
-@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
-@Composable
 internal fun GatewayOverview(
     gateway: GatewayEngineController.Status,
     stopping: Boolean,
-    active: Boolean,
-    clientReady: Boolean,
-    modelCount: Int?,
+    connection: NativeCoreSession.Snapshot,
+    catalog: AppShellState,
+    chatSending: Boolean,
+    onRetryConnection: () -> Unit,
+    onRefreshModels: () -> Unit,
+    onSelectModel: (String, ProviderSessionKey) -> Unit,
     stability: SystemStabilityUiState,
     notificationNotice: String,
     onAllowNotifications: () -> Unit,
@@ -117,83 +99,12 @@ internal fun GatewayOverview(
     onChat: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val compact = LocalConfiguration.current.screenHeightDp < 480
-    if (compact) Text("把模型连在一起。", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
-    else PageHeading("把模型连在一起。", "一个本机入口，连接你的模型与应用。", "YOUR LOCAL GATEWAY")
-    Card(
-        colors = CardDefaults.cardColors(containerColor = colors.inverseSurface, contentColor = colors.inverseOnSurface),
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-    ) {
-        Column(Modifier.padding(if (compact) UiSpacing.medium else UiSpacing.card),
-            verticalArrangement = Arrangement.spacedBy(if (compact) UiSpacing.small else UiSpacing.medium)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(UiSpacing.medium), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (compact) UiSpacing.tiny else UiSpacing.small)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(UiSpacing.small), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(UiSpacing.small).background(
-                            if (gateway.phase == GatewayEngineController.Phase.FAILED) colors.errorContainer
-                            else if (clientReady) colors.inversePrimary
-                            else colors.inverseOnSurface,
-                            MaterialTheme.shapes.small,
-                        ))
-                        Text("本机网关", style = MaterialTheme.typography.labelLarge)
-                    }
-                    Text(
-                        if (stopping) "正在停止…" else gatewayLabel(gateway.phase),
-                        style = if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
-                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                    )
-                }
-                Switch(
-                    checked = active,
-                    onCheckedChange = { checked -> if (checked) onStart() else onStop() },
-                    enabled = !stopping,
-                    modifier = Modifier.testTag("gateway-power-switch").semantics {
-                        testTagsAsResourceId = true
-                        contentDescription = "网关开关"
-                        stateDescription = if (stopping) "正在停止" else gatewayLabel(gateway.phase)
-                    },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = colors.onPrimary,
-                        checkedTrackColor = colors.primary,
-                        checkedBorderColor = colors.primary,
-                        uncheckedThumbColor = colors.inverseOnSurface,
-                        uncheckedTrackColor = colors.inverseSurface,
-                        uncheckedBorderColor = colors.inverseOnSurface.copy(alpha = 0.65f),
-                        disabledCheckedThumbColor = colors.inverseOnSurface.copy(alpha = 0.7f),
-                        disabledCheckedTrackColor = colors.inverseOnSurface.copy(alpha = 0.2f),
-                        disabledCheckedBorderColor = colors.inverseOnSurface.copy(alpha = 0.4f),
-                    ),
-                )
-            }
-            Text(
-                when {
-                    stopping -> "正在回收进程，请稍候。"
-                    clientReady -> "安全连接已就绪，可以接入应用或开始聊天。"
-                    gateway.phase == GatewayEngineController.Phase.RUNNING -> "本机端口已就绪，正在等待核心安全连接。"
-                    gateway.phase == GatewayEngineController.Phase.STOPPED -> "准备好时，启动你的本机模型网关。"
-                    else -> gateway.message
-                },
-                style = if (compact) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
-            )
-            HorizontalDivider(color = colors.inverseOnSurface.copy(alpha = 0.2f))
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                if (maxWidth < UiSpacing.metricRowWidth * LocalDensity.current.fontScale) {
-                    Column(verticalArrangement = Arrangement.spacedBy(UiSpacing.medium)) {
-                        GatewayMetric("本机端点", "127.0.0.1:3425")
-                        GatewayMetric("可用模型", modelCount?.toString() ?: "待连接", prominent = modelCount != null && !compact)
-                    }
-                } else Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(UiSpacing.card),
-                    verticalAlignment = Alignment.Bottom,
-                ) {
-                    GatewayMetric("本机端点", "127.0.0.1:3425", Modifier.weight(1.618f))
-                    GatewayMetric("可用模型", modelCount?.toString() ?: "待连接", Modifier.weight(1f), modelCount != null && !compact)
-                }
-            }
-        }
-    }
+    GatewayControlPanel(
+        phase = gateway.phase, stopping = stopping, connection = connection, catalog = catalog,
+        chatSending = chatSending, onRetryConnection = onRetryConnection,
+        onRefreshModels = onRefreshModels, onSelectModel = onSelectModel,
+        onStart = onStart, onStop = onStop, onProviders = onProviders, onChat = onChat, onOpen = onOpen,
+    )
     if (gateway.phase == GatewayEngineController.Phase.FAILED || gateway.phase == GatewayEngineController.Phase.BACKOFF) {
         Surface(
             color = colors.errorContainer,
@@ -210,13 +121,8 @@ internal fun GatewayOverview(
                     style = MaterialTheme.typography.titleLarge,
                     modifier = Modifier.semantics { heading() },
                 )
-                Text(gateway.message, style = MaterialTheme.typography.bodyMedium)
-                OutlinedButton(
-                    onClick = { onOpen(GatewaySection.SYSTEM) },
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.onErrorContainer),
-                    border = BorderStroke(UiSpacing.hairline, colors.error),
-                    modifier = Modifier.heightIn(min = UiSpacing.touch),
-                ) { Text("查看诊断") }
+                Text(gateway.message, style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 4, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
         }
     }
@@ -225,10 +131,6 @@ internal fun GatewayOverview(
             Text(notificationNotice, style = MaterialTheme.typography.bodySmall)
             TextButton(onClick = onAllowNotifications) { Text("允许通知") }
         }
-    }
-    Column(verticalArrangement = Arrangement.spacedBy(UiSpacing.small)) {
-        Button(onClick = onChat, modifier = Modifier.fillMaxWidth().heightIn(min = UiSpacing.touch)) { Text("开始聊天") }
-        OutlinedButton(onClick = onProviders, modifier = Modifier.fillMaxWidth().heightIn(min = UiSpacing.touch)) { Text("管理提供商") }
     }
     DestinationGroup("接入与访问", listOf(GatewaySection.CONNECTION, GatewaySection.KEYS), onOpen)
     DestinationGroup("用量与调度", listOf(GatewaySection.USAGE, GatewaySection.ROUTING), onOpen)
@@ -240,11 +142,12 @@ internal fun GatewayOverview(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            Modifier.padding(UiSpacing.card),
+            Modifier.padding(UiSpacing.medium),
             horizontalArrangement = Arrangement.spacedBy(UiSpacing.medium),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(UiSpacing.small)) {
+            AppIcon(AppSymbol.DEVICE)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(UiSpacing.tiny)) {
                 Text("本机运行环境", style = MaterialTheme.typography.titleMedium)
                 Text(stability.networkState.description, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 Text(

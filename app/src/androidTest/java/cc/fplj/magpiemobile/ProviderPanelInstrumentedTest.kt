@@ -62,6 +62,60 @@ import org.junit.runner.RunWith
 class ProviderPanelInstrumentedTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
+    @Test fun pageThroughLongListsAndSearchAcrossAllPages() {
+        ProviderPanelHttpPeer(extraProviders = 54).use { peer ->
+            withPanel(peer) {
+                captureWorkspace("provider-directory.png")
+                compose.onNodeWithTag("provider-row:example-54").assertDoesNotExist()
+                repeat(4) {
+                    compose.onNodeWithContentDescription("下一页").performScrollTo().performClick()
+                }
+                compose.onNodeWithTag("provider-row:example-54").performScrollTo().assertIsDisplayed()
+                compose.onNodeWithContentDescription("下一页").assertIsNotEnabled()
+                compose.onNodeWithContentDescription("上一页").performScrollTo().performClick()
+                compose.onNodeWithTag("provider-row:example-54").assertDoesNotExist()
+                compose.onNodeWithTag("provider-search").performScrollTo().performTextReplacement("example-54")
+                compose.onNodeWithTag("provider-row:example-54").performScrollTo().assertIsDisplayed()
+                compose.onNodeWithContentDescription("清除搜索").performScrollTo().performClick()
+                awaitEnabled(ROW)
+                compose.onNodeWithContentDescription("上一页").assertIsNotEnabled()
+                assertEquals(1, peer.listCount)
+                assertEquals(1, peer.requests.size)
+                peer.assertHealthy()
+            }
+        }
+    }
+
+    @Test fun directorySearchFindsUnexposedModelsAndResetsWithoutAnyNetworkAction() {
+        ProviderPanelHttpPeer(
+            listedModels = linkedMapOf("spring-chat" to true, "autumn-reason" to false),
+        ).use { peer ->
+            withPanel(peer) {
+                compose.onNodeWithTag("provider-search").performTextReplacement("  AUTUMN ")
+                compose.onNodeWithTag("provider-filter-AVAILABLE").performClick()
+                compose.onNodeWithTag(ROW).performScrollTo().assertIsEnabled()
+                compose.onNode(hasText("autumn-reason") and hasAnyAncestor(hasTestTag(ROW)), useUnmergedTree = true)
+                    .assertIsDisplayed()
+                compose.onNode(hasText("未启用") and hasAnyAncestor(hasTestTag(ROW)), useUnmergedTree = true)
+                    .assertIsDisplayed()
+                captureWorkspace("provider-directory-match.png")
+                compose.onNodeWithTag("provider-filter-DISABLED").performScrollTo().performClick()
+                compose.onNodeWithTag(ROW).assertDoesNotExist()
+                compose.onNodeWithText("重置筛选").performScrollTo().performClick()
+                assertProviderSummary("启用 1 / 目录 2")
+                compose.onNodeWithTag("provider-search").performTextReplacement("no-match")
+                compose.onNodeWithTag(ROW).assertDoesNotExist()
+                compose.onNodeWithContentDescription("清除搜索").performClick()
+                awaitEnabled(ROW)
+                assertEquals(1, peer.requests.size)
+                assertEquals(1, peer.listCount)
+                assertEquals(0, peer.modelDirectoryCount)
+                assertTrue(peer.editRequests.isEmpty())
+                peer.assertHealthy()
+            }
+        }
+    }
+
     @Test fun visibleApiKeySystemCopyAndCutAreMarkedSensitiveAndPasteStillWorks() {
         ProviderPanelHttpPeer().use { peer ->
             withPanel(peer) {

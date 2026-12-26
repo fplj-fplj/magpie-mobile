@@ -18,6 +18,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+internal const val GATEWAY_BASE_URL = "http://127.0.0.1:3425/v1"
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun GatewayEndpointCard(
@@ -35,8 +37,8 @@ internal fun GatewayEndpointCard(
     ContentCard {
             Text("网关接入与本地端点", style = MaterialTheme.typography.titleMedium)
             Text(
-                if (running) "网关正在运行，监听地址：http://127.0.0.1:3425/v1"
-                else "网关未运行；启动后将在 http://127.0.0.1:3425/v1 提供本地标准服务。",
+                if (running) "网关正在运行，监听地址：$GATEWAY_BASE_URL"
+                else "网关未运行；启动后将在 $GATEWAY_BASE_URL 提供本地标准服务。",
                 style = MaterialTheme.typography.bodyMedium
             )
             Text(
@@ -51,8 +53,8 @@ internal fun GatewayEndpointCard(
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = {
-                        clipboard.setText(AnnotatedString("http://127.0.0.1:3425/v1"))
-                        notice = "已复制网关 Base URL：http://127.0.0.1:3425/v1"
+                        clipboard.setText(AnnotatedString(GATEWAY_BASE_URL))
+                        notice = "已复制网关 Base URL：$GATEWAY_BASE_URL"
                     }) {
                         Text("复制 Base URL")
                     }
@@ -75,7 +77,7 @@ internal fun GatewayEndpointCard(
                             val session = expectedSession ?: return@OutlinedButton
                             val copied = copyGatewayKeyIfCurrent(session) { key ->
                                 val model = defaultModel.ifBlank { "default" }
-                                val curlCmd = """curl -X POST http://127.0.0.1:3425/v1/chat/completions -H "Content-Type: application/json" -H "Authorization: Bearer $key" -d '{"model":"$model","messages":[{"role":"user","content":"Hello"}]}'"""
+                                val curlCmd = """curl -X POST $GATEWAY_BASE_URL/chat/completions -H "Content-Type: application/json" -H "Authorization: Bearer $key" -d '{"model":"$model","messages":[{"role":"user","content":"Hello"}]}'"""
                                 sensitiveClipboard.setText(AnnotatedString(curlCmd))
                             }
                             notice = if (copied) "已复制测试 cURL（内嵌有效网关 Key），终端粘贴回车即可测试"

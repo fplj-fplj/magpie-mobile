@@ -21,6 +21,26 @@ import org.junit.Test
 
 /** Real management parsing feeds the shared projection used by provider rows and model tests. */
 class SavedProviderModelsTest {
+    @Test fun browseByStatusNameOrModelDoesNotSearchEndpointsOrEnableHiddenModels() {
+        val exposed = savedProvider(listOf("alpha" to true, "fallback" to false), names = mapOf("alpha" to "云雀"))
+        val disabled = savedProvider(listOf("alpha" to true), off = true)
+        val incomplete = savedProvider(listOf("alpha" to true), ready = false)
+        val empty = savedProvider(emptyList())
+        val index = listOf(exposed, disabled, incomplete, empty).map(::ProviderListing)
+        assertTrue(index.none { it.match("api.example") != null })
+        assertEquals(4, index.mapNotNull { it.match("SAVED-PROVIDER") }.size)
+        assertEquals(4, index.mapNotNull { it.match("Saved provider") }.size)
+        assertEquals("云雀", index.first().match("云")?.matchedModel)
+        assertEquals("alpha", index.first().match("ALPHA")?.matchedModel)
+        assertFalse(requireNotNull(index.first().match("fall")).modelEnabled)
+        val matches = index.mapNotNull { it.match("alph") }
+        assertEquals(3, matches.forFilter(ProviderFilter.ALL).size)
+        assertTrue(matches.forFilter(ProviderFilter.AVAILABLE).single().modelEnabled)
+        assertFalse(matches.forFilter(ProviderFilter.INCOMPLETE).single().modelEnabled)
+        assertFalse(matches.forFilter(ProviderFilter.DISABLED).single().modelEnabled)
+        assertEquals(2, index.mapNotNull { it.match("") }.forFilter(ProviderFilter.INCOMPLETE).size)
+    }
+
     @Test fun implicitAllUsesExposedModelsEvenWhenChosenIsEmpty() {
         val saved = savedProvider(listOf("exposed-a" to true, "directory-only" to false, "exposed-b" to true))
 
@@ -129,6 +149,7 @@ class SavedProviderModelsTest {
         noModels: Boolean = false,
         off: Boolean = false,
         ready: Boolean = true,
+        names: Map<String, String> = emptyMap(),
     ): ProviderSummary {
         val body = buildJsonObject {
             put("providers", buildJsonArray {
@@ -139,7 +160,7 @@ class SavedProviderModelsTest {
                     put("key", buildJsonObject { put("set", true); put("optional", false) })
                     put("models", buildJsonArray {
                         models.forEach { (id, on) ->
-                            add(buildJsonObject { put("id", id); put("name", id); put("on", on) })
+                            add(buildJsonObject { put("id", id); put("name", names[id] ?: id); put("on", on) })
                         }
                     })
                     put("chosen", buildJsonArray { chosen.forEach { add(it) } })

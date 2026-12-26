@@ -37,7 +37,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import cc.fplj.magpiemobile.core.ProviderSummary
 import cc.fplj.magpiemobile.theme.UiSpacing
 
 /**
@@ -47,10 +46,11 @@ import cc.fplj.magpiemobile.theme.UiSpacing
 @OptIn(ExperimentalLayoutApi::class, ExperimentalComposeUiApi::class)
 @Composable
 internal fun ProviderRow(
-    provider: ProviderSummary,
+    match: ProviderMatch,
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
+    val provider = match.listing.provider
     Surface(
         onClick = onClick,
         enabled = enabled,
@@ -63,37 +63,28 @@ internal fun ProviderRow(
             .semantics { testTagsAsResourceId = true },
     ) {
         Column(
-            Modifier.padding(UiSpacing.card),
-            verticalArrangement = Arrangement.spacedBy(UiSpacing.medium),
+            Modifier.padding(UiSpacing.medium),
+            verticalArrangement = Arrangement.spacedBy(UiSpacing.inset),
         ) {
             Row(
-                horizontalArrangement = Arrangement.spacedBy(UiSpacing.medium),
+                horizontalArrangement = Arrangement.spacedBy(UiSpacing.inset),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ProviderAvatar(provider.name, UiSpacing.featureIcon)
+                ProviderAvatar(provider.name)
                 Column(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(UiSpacing.tiny),
                 ) {
+                    Text(provider.name, style = MaterialTheme.typography.titleMedium,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(
-                        provider.name,
-                        style = MaterialTheme.typography.titleLarge,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        if (provider.editable) {
-                            provider.chat.ifBlank { "OpenAI 兼容连接" }
-                        } else {
-                            "官方扩展配置"
-                        },
+                        if (provider.editable) provider.id else "${provider.id} · 浏览器配置",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
-                AppIcon(AppSymbol.NEXT, description = null)
+                AppIcon(AppSymbol.NEXT, description = if (provider.editable) "配置连接与模型" else "转到浏览器配置")
             }
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(UiSpacing.small),
@@ -104,36 +95,29 @@ internal fun ProviderRow(
                         provider.off -> "已停用"
                         provider.noModels -> "模型已禁用"
                         !provider.ready -> "未就绪"
+                        match.listing.enabledIds.isEmpty() -> "待启用模型"
                         else -> "已启用"
                     },
-                    tone = if (provider.off || provider.noModels || !provider.ready) ProviderTagTone.Warning
-                    else ProviderTagTone.Success,
+                    tone = when (match.listing.category) {
+                        ProviderFilter.AVAILABLE -> ProviderTagTone.Success
+                        ProviderFilter.INCOMPLETE -> ProviderTagTone.Warning
+                        else -> ProviderTagTone.Neutral
+                    },
                 )
                 ProviderTag(
-                    "启用 ${savedEnabledProviderModelIds(provider).size} / 目录 ${provider.models.size}",
+                    "启用 ${match.listing.enabledIds.size} / 目录 ${provider.models.size}",
                     tone = ProviderTagTone.Info,
                 )
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(UiSpacing.medium),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                AppIcon(AppSymbol.MODELS, description = null)
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        if (provider.editable) "配置连接与模型" else "转到浏览器配置",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    Text(
-                        provider.id,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+            match.matchedModel?.let { model ->
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Row(verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(UiSpacing.small)) {
+                    AppIcon(AppSymbol.MODELS)
+                    Text(model, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(if (match.modelEnabled) "已启用" else "未启用", style = MaterialTheme.typography.labelMedium,
+                        color = if (match.modelEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -149,7 +133,9 @@ internal fun ProviderAvatar(name: String, size: Dp = 40.dp) {
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
     ) {
         Box(contentAlignment = Alignment.Center) {
-            val initial = name.trim().firstOrNull()?.uppercaseChar()?.toString()
+            val initial = name.trim().takeIf { it.isNotEmpty() }?.let {
+                it.substring(0, it.offsetByCodePoints(0, 1)).uppercase()
+            }
             if (initial.isNullOrBlank()) {
                 AppIcon(AppSymbol.PROVIDERS, description = null)
             } else {

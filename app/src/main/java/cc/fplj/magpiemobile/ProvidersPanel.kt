@@ -61,7 +61,6 @@ fun ProvidersPanel(
     var externalRefresh by remember { mutableStateOf(ProviderExternalRefreshState()) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
-    var search by remember { mutableStateOf("") }
     var addSheet by remember { mutableStateOf(false) }
     var open by remember { mutableStateOf(false) }
     var modelPickerOpen by remember { mutableStateOf(false) }
@@ -437,103 +436,18 @@ fun ProvidersPanel(
             message = errorText(e)
         }
     }
-    Column(verticalArrangement = Arrangement.spacedBy(UiSpacing.medium)) {
-        Column(
-            Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(UiSpacing.small),
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(UiSpacing.tiny)) {
-                Text("你的提供商", style = MaterialTheme.typography.titleLarge)
-                Text(
-                    "管理连接、凭据与可用模型",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(UiSpacing.small)) {
-                TextButton(
-                    enabled = enabled && !busy,
-                    onClick = { refresh(force = true) },
-                ) {
-                    Text(if (recoveryRequired) "核对结果" else "刷新")
-                }
-                Button(
-                    enabled = canAddProvider,
-                    onClick = { addSheet = true },
-                ) {
-                    AppIcon(AppSymbol.ADD)
-                    Spacer(Modifier.width(UiSpacing.small))
-                    Text("添加")
-                }
-            }
-        }
-        if (message.isNotEmpty()) {
-            Text(message, style = MaterialTheme.typography.bodySmall)
-        }
-        if (recoveryRequired) {
-            Text(
-                "有待核对的保存结果（$pendingProviderId），核对后可继续编辑。",
-                color = MaterialTheme.colorScheme.error,
-            )
-        }
-        OutlinedTextField(
-            value = search,
-            onValueChange = { search = it },
-            singleLine = true,
-            shape = MaterialTheme.shapes.small,
-            placeholder = { Text("搜索提供商") },
-            leadingIcon = { AppIcon(AppSymbol.SEARCH, description = null) },
-            trailingIcon = {
-                if (search.isNotEmpty()) {
-                    TextButton(onClick = { search = "" }) { Text("清除") }
-                }
-            },
-            colors = OutlinedTextFieldDefaults.colors(
-                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            ),
-            modifier = Modifier.fillMaxWidth(),
+    if (enabled || recoveryRequired) {
+        ProviderDirectory(
+            providers = providers?.providers.orEmpty(),
+            listReady = listReady, loading = busy && !open,
+            allowRefresh = enabled && !busy, allowEdit = canAddProvider,
+            browserAvailable = onExternalEditor != null,
+            recoveryRequired = recoveryRequired,
+            message = if (recoveryRequired) {
+                "有待核对的保存结果（$pendingProviderId），核对后可继续编辑。"
+            } else message,
+            onRefresh = { refresh(force = true) }, onAdd = { addSheet = true }, onOpen = ::openProvider,
         )
-        val all = providers?.providers.orEmpty()
-        val matches = all.filter { it.name.contains(search, true) || it.id.contains(search, true) }
-        if (listReady && all.isEmpty()) {
-            ProviderFormGroup(
-                title = "还没有提供商",
-                supporting = "选择 OpenAI、DeepSeek、OpenRouter，或添加自定义兼容连接。",
-            ) {
-                Button(
-                    enabled = canAddProvider,
-                    onClick = { addSheet = true },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    AppIcon(AppSymbol.ADD)
-                    Spacer(Modifier.width(UiSpacing.small))
-                    Text("添加第一个提供商")
-                }
-            }
-        } else if (matches.isEmpty() && search.isNotEmpty()) {
-            ProviderFormGroup(title = "没有匹配项") {
-                Text(
-                    "换一个名称或标识试试。",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                TextButton(onClick = { search = "" }) { Text("清除搜索") }
-            }
-        }
-        matches.take(50).forEach { provider ->
-            ProviderRow(
-                provider = provider,
-                enabled = enabled && !busy && !operationBusy && listReady &&
-                    !recoveryRequired && (provider.editable || onExternalEditor != null),
-                onClick = { openProvider(provider) },
-            )
-        }
-        if (matches.size > 50) {
-            Text(
-                "显示前 50 个连接，请搜索定位其他提供商。",
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
     }
     ProviderAddSheet(
         visible = addSheet,

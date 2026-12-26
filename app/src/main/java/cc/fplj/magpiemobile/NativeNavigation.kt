@@ -144,8 +144,6 @@ fun Dashboard(
     val route = DashboardRoute(shell.page, section)
     val pageStates = rememberSaveableStateHolder()
     val running = gateway.phase == GatewayEngineController.Phase.RUNNING
-    val active = stopping || gateway.phase in setOf(GatewayEngineController.Phase.STARTING,
-        GatewayEngineController.Phase.RUNNING, GatewayEngineController.Phase.BACKOFF)
     val clientReady = running && !stopping && connection.ready
     val owner = if (clientReady) NativeCoreSession.providerSessionId() else null
     val liveSession = if (clientReady) connection.providerSession else null
@@ -276,8 +274,6 @@ fun Dashboard(
                 onBack = ::back,
             ) { destination ->
                 val destinationSection = destination.section
-                val spaciousDestination = !compactHeight && destinationSection == null &&
-                    destination.page in setOf(AppPage.GATEWAY, AppPage.MORE)
                 pageStates.SaveableStateProvider(destination.saveableKey) {
                     if (destination.page == AppPage.CHAT) {
                         val groups = remember(shell.models) { modelPickerGroupsFromCatalog(shell.models) }
@@ -315,10 +311,14 @@ fun Dashboard(
                             .verticalScroll(rememberScrollState())
                             .padding(
                                 horizontal = if (compactHeight) UiSpacing.medium else UiSpacing.card,
-                                vertical = if (compactHeight) UiSpacing.small else UiSpacing.large,
+                                vertical = if (compactHeight) UiSpacing.small else UiSpacing.medium,
                             ),
                         verticalArrangement = Arrangement.spacedBy(
-                            if (compactHeight) UiSpacing.small else if (spaciousDestination) UiSpacing.section else UiSpacing.compactSection,
+                            when {
+                                compactHeight -> UiSpacing.small
+                                destination.page == AppPage.PROVIDERS -> UiSpacing.inset
+                                else -> UiSpacing.compactSection
+                            },
                         ),
                     ) {
                         if (destinationSection != null) {
@@ -363,14 +363,21 @@ fun Dashboard(
                             }
                         } else when (destination.page) {
                             AppPage.GATEWAY -> GatewayOverview(
-                                gateway, stopping, active, clientReady,
-                                if (catalogSession != null) shell.models.size else null,
-                                stabilityState, notificationNotice, onAllowNotifications,
-                                onStartGateway, onStopGateway, ::openSection,
-                                { appShell.selectPage(AppPage.PROVIDERS) }, { appShell.selectPage(AppPage.CHAT) },
+                                gateway = gateway, stopping = stopping, connection = connection,
+                                catalog = catalogShell, chatSending = chat.sending,
+                                onRetryConnection = onRetryCoreConnection, onRefreshModels = appShell::refreshModels,
+                                onSelectModel = { id, expected ->
+                                    if (!chatViewModel.state.value.sending && appShell.isConfirmedModel(id, expected)) {
+                                        appShell.selectModel(id)
+                                    }
+                                },
+                                stability = stabilityState, notificationNotice = notificationNotice,
+                                onAllowNotifications = onAllowNotifications, onStart = onStartGateway,
+                                onStop = onStopGateway, onOpen = ::openSection,
+                                onProviders = { appShell.selectPage(AppPage.PROVIDERS) },
+                                onChat = { appShell.selectPage(AppPage.CHAT) },
                             )
                             AppPage.PROVIDERS -> {
-                                PageHeading("模型提供商", "管理连接与可用模型。", "CONNECTIONS / 02")
                                 EditorChoiceCard(clientReady && connection.webEditor && !providerBusy, externalState,
                                     { appShell.selectPage(AppPage.PROVIDERS) }, ::openBrowserEditor)
                                 if (!clientReady) {
@@ -386,11 +393,12 @@ fun Dashboard(
                             }
                             AppPage.CHAT -> Unit // The conversation above owns its own scroll area.
                             AppPage.MORE -> {
-                                PageHeading("按你的方式使用。", "模型、工具与本机设置，各有其位。", "WORKSPACE / 04")
-                                EditorChoiceCard(clientReady && connection.webEditor && !providerBusy, externalState,
-                                    { appShell.selectPage(AppPage.PROVIDERS) }, ::openBrowserEditor, nativeSelected = false)
                                 DestinationGroup("模型与工具", listOf(GatewaySection.MODELS, GatewaySection.PLUGINS), ::openSection)
                                 DestinationGroup("本机管理", listOf(GatewaySection.SYSTEM), ::openSection)
+                                SectionCard("连接与配置") {
+                                    EditorChoiceCard(clientReady && connection.webEditor && !providerBusy, externalState,
+                                        { appShell.selectPage(AppPage.PROVIDERS) }, ::openBrowserEditor, nativeSelected = false)
+                                }
                                 PreferencesCard(shell, appShell)
                                 AppUpdateCard(
                                     viewModel = appUpdateViewModel,

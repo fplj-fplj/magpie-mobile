@@ -24,6 +24,7 @@ internal class ProviderPanelHttpPeer(
     private val ready: Boolean = true,
     private val listedModels: Map<String, Boolean>? = null,
     private val discoveryModels: List<String> = listOf("saved-model"),
+    private val extraProviders: Int = 0,
 ) : Closeable {
     private val listener = ServerSocket(0, 16, InetAddress.getByName("127.0.0.1"))
     private val workers = Executors.newCachedThreadPool { task ->
@@ -173,7 +174,13 @@ internal class ProviderPanelHttpPeer(
         .put("key", keyMetadata()).put("chosen", JSONArray(value.models))
         .put("models", JSONArray((listedModels ?: value.models.associateWith { true }).map { (id, on) ->
             JSONObject().put("id", id).put("name", id).put("on", on)
-        })))).toString()
+        }))).apply {
+            for (number in 1..extraProviders) {
+                put(JSONObject(getJSONObject(0).toString())
+                    .put("id", "example-$number").put("name", "示例连接 $number")
+                    .put("ready", number % 3 != 1).put("off", number % 3 == 2))
+            }
+        }).toString()
 
     private fun keyMetadata() = JSONObject().put("set", true).put("optional", false).put("masked", "******")
 
