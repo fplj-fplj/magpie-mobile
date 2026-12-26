@@ -102,9 +102,10 @@ internal fun modelPickerGroupsFromCatalog(models: List<ModelEntry>): List<ModelP
     }
     return grouped.map { (key, value) ->
         ModelPickerGroup(
-            id = "provider-" + key.replace(Regex("[^a-z0-9._-]"), "-"),
+            // Keep Unicode and punctuation. Replacing them with dashes merged unrelated providers.
+            id = "provider-$key",
             title = value.first,
-            entries = value.second,
+            entries = value.second.distinctBy { it.id },
         )
     }
 }
@@ -189,12 +190,12 @@ internal fun ModelSelectionSheet(
 
     LaunchedEffect(visible, normalizedQuery, rows) {
         if (normalizedQuery.isNotBlank()) {
-            if (rows.isNotEmpty()) listState.scrollToItem(0)
+            if (rows.isNotEmpty()) listState.requestScrollToItem(0)
             return@LaunchedEffect
         }
         if (selectedIds.isEmpty()) return@LaunchedEffect
         val selectedIndex = rows.indexOfFirst { it.entry?.id in selectedIds }
-        if (selectedIndex >= 0) listState.scrollToItem(selectedIndex)
+        if (selectedIndex >= 0) listState.requestScrollToItem(selectedIndex)
     }
 
     fun choose(entry: ModelPickerEntry) {
@@ -362,7 +363,7 @@ internal fun ModelSelectionSheet(
                             }
                         } else {
                             val entry = row.entry
-                            item(key = "model:${row.group.id}:${entry.id}") {
+                            item(key = "model:${row.group.id.length}:${row.group.id}:${entry.id}") {
                                 ModelEntryCard(
                                     entry = entry,
                                     provider = row.group.title,

@@ -108,7 +108,7 @@ fun Dashboard(
                 !currentPlugins.loading && !currentPlugins.busy && !currentPlugins.pending &&
                 !currentPlugins.authBusy && currentPlugins.authWorkers == 0 &&
                 !externalEditor.state.value.opening && !externalEditor.awaitingReturn &&
-                !keysViewModel.state.value.loading && !currentUsage.loading && !currentUsage.insightsLoading
+                !keysViewModel.state.value.loading && !currentUsage.busy
         },
     )
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -161,7 +161,16 @@ fun Dashboard(
         }
     }
 
+    fun selectConfirmedModel(id: String, expected: ProviderSessionKey) {
+        if (!chatViewModel.state.value.sending && appShell.isConfirmedModel(id, expected)) {
+            appShell.selectModel(id)
+        }
+    }
+
     fun openSection(destination: GatewaySection) {
+        if (destination == GatewaySection.USAGE && clientReady && !usageViewModel.state.value.loading) {
+            usageViewModel.refresh(usageViewModel.state.value.requestLimit)
+        }
         if (shell.page == AppPage.MORE) moreSectionName = destination.name
         else gatewaySectionName = destination.name
     }
@@ -181,7 +190,7 @@ fun Dashboard(
     LaunchedEffect(clientReady, owner) {
         usageViewModel.attach(owner)
         if (clientReady) {
-            usageViewModel.refresh(5)
+            usageViewModel.refresh(usageViewModel.state.value.requestLimit)
         }
     }
     Scaffold(
@@ -282,7 +291,7 @@ fun Dashboard(
                             modelGroups = groups,
                             selectedModel = shell.selectedModel,
                             onSelectModel = { id ->
-                                if (appShell.isConfirmedModel(id, catalogSession)) appShell.selectModel(id)
+                                catalogSession?.let { selectConfirmedModel(id, it) }
                             },
                             onSend = { model, expected ->
                                 if (appShell.state.value.selectedModel == model &&
@@ -334,7 +343,9 @@ fun Dashboard(
                                         running && !stopping,
                                         clientReady,
                                         liveSession?.let(NativeCoreSession::maskedGatewayKeyFor),
-                                        shell.selectedModel,
+                                        catalogShell.selectedModel.takeIf {
+                                            catalogSession != null && catalogShell.models.any { model -> model.id == it }
+                                        }.orEmpty(),
                                         expectedSession = liveSession,
                                     )
                                 }
@@ -349,8 +360,8 @@ fun Dashboard(
                                     KeyPoolingCard(clientReady, keyPoolViewModel, keyPoolState)
                                 }
                                 GatewaySection.MODELS -> {
-                                    ModelCatalogCard(catalogShell, clientReady, !chat.sending, appShell::refreshModels)
-                                    CatalogCard(usageState)
+                                    ModelCatalogCard(catalogShell, clientReady, !chat.sending, appShell::refreshModels, ::selectConfirmedModel)
+                                    ReferenceCatalogCard(clientReady, usageState, usageViewModel::loadCatalog)
                                 }
                                 GatewaySection.PLUGINS -> {
                                     PluginManagementPanel(officialPlugins, pluginsState, clientReady,
@@ -366,11 +377,7 @@ fun Dashboard(
                                 gateway = gateway, stopping = stopping, connection = connection,
                                 catalog = catalogShell, chatSending = chat.sending,
                                 onRetryConnection = onRetryCoreConnection, onRefreshModels = appShell::refreshModels,
-                                onSelectModel = { id, expected ->
-                                    if (!chatViewModel.state.value.sending && appShell.isConfirmedModel(id, expected)) {
-                                        appShell.selectModel(id)
-                                    }
-                                },
+                                onSelectModel = ::selectConfirmedModel,
                                 stability = stabilityState, notificationNotice = notificationNotice,
                                 onAllowNotifications = onAllowNotifications, onStart = onStartGateway,
                                 onStop = onStopGateway, onOpen = ::openSection,
@@ -407,7 +414,7 @@ fun Dashboard(
                                         !pluginsState.loading && !pluginsState.busy && !pluginsState.pending &&
                                         !pluginsState.authBusy && pluginsState.authWorkers == 0 &&
                                         !externalState.opening && !externalEditor.awaitingReturn && !keysState.loading &&
-                                        !usageState.loading && !usageState.insightsLoading,
+                                        !usageState.busy,
                                     appIdle = {
                                         val currentChat = chatViewModel.state.value
                                         val currentPlugins = officialPlugins.state.value
@@ -417,7 +424,7 @@ fun Dashboard(
                                             !currentPlugins.loading && !currentPlugins.busy && !currentPlugins.pending &&
                                             !currentPlugins.authBusy && currentPlugins.authWorkers == 0 &&
                                             !externalEditor.state.value.opening && !externalEditor.awaitingReturn &&
-                                            !keysViewModel.state.value.loading && !currentUsage.loading && !currentUsage.insightsLoading
+                                            !keysViewModel.state.value.loading && !currentUsage.busy
                                     },
                                     onGateway = { appShell.selectPage(AppPage.GATEWAY) },
                                 )
@@ -447,7 +454,7 @@ fun Dashboard(
                     modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(UiSpacing.medium),
                 ) {
-                    ModelCatalogCard(catalogShell, clientReady, !chat.sending, appShell::refreshModels)
+                    ModelCatalogCard(catalogShell, clientReady, !chat.sending, appShell::refreshModels, ::selectConfirmedModel)
                     ChatProfileCard(profileViewModel, profileState)
                 }
             }

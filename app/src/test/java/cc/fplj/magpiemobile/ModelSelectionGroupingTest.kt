@@ -1,11 +1,37 @@
 package cc.fplj.magpiemobile
 
 import cc.fplj.magpiemobile.core.ModelEntry
+import cc.fplj.magpiemobile.core.CatalogModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
 class ModelSelectionGroupingTest {
+    @Test
+    fun ownersWithNonLatinNamesDoNotCollideAndDuplicateRowsHaveOneKey() {
+        val groups = modelPickerGroupsFromCatalog(
+            listOf(
+                ModelEntry("fast", null, "本机", null),
+                ModelEntry("fast", null, "本机", null),
+                ModelEntry("other", null, "远程", null),
+                ModelEntry("fast", null, "--", null),
+            ),
+        )
+        assertEquals(3, groups.map { it.id }.distinct().size)
+        assertEquals(listOf("fast", "other", "fast"), groups.map { it.entries.single().id })
+    }
+
+    @Test
+    fun referenceSearchMatchesNameMakerAndIdIncludingLateImages() {
+        val models = List(22) { CatalogModel("id-$it", name = "模型 $it", maker = "LOCAL") } +
+            CatalogModel("swift/vision", name = "云雀", maker = "Local", images = true)
+        assertEquals(models, filterReferenceModels(models, "  local ", imagesOnly = false))
+        for (term in listOf("云雀", "VISION", "loc", "")) {
+            assertEquals(models.last(), filterReferenceModels(models, term, imagesOnly = true).single())
+        }
+        assertEquals(emptyList<CatalogModel>(), filterReferenceModels(models, "不存在", imagesOnly = false))
+    }
+
     @Test
     fun genericOwnersShareGatewayButRealOwnersStaySeparate() {
         val groups = modelPickerGroupsFromCatalog(

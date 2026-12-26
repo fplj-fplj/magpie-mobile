@@ -4,21 +4,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.testTagsAsResourceId
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import cc.fplj.magpiemobile.core.GatewayEngineController
-import cc.fplj.magpiemobile.core.SecretRedactor
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 @Composable
 internal fun SubscriptionPluginCard(
@@ -115,22 +102,5 @@ internal fun SubscriptionPluginCard(
             if (pluginState.notice.isNotEmpty()) {
                 Text(pluginState.notice, color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.bodySmall)
             }
-    }
-}
-
-
-@Composable
-internal fun ModelCatalogCard(shell: AppShellState, ready: Boolean, idle: Boolean, refresh: () -> Unit) {
-    ContentCard {
-            Text("模型目录与速览", style = MaterialTheme.typography.titleMedium)
-            if (ready && shell.catalogValid) {
-                val modelCountText = "可用模型：${shell.models.size} 个"
-                val selectedText = if (shell.selectedModel.isNotBlank()) "当前默认：${shell.selectedModel}" else "尚未选择默认模型"
-                Text("$modelCountText · $selectedText", style = MaterialTheme.typography.bodyMedium)
-                Text(shell.modelsNotice, style = MaterialTheme.typography.bodySmall)
-            } else {
-                Text(shell.modelsNotice, style = MaterialTheme.typography.bodySmall)
-            }
-            Button(enabled = ready && idle && !shell.loadingModels, onClick = refresh) { Text(if (shell.loadingModels) "读取中…" else "刷新模型列表") }
     }
 }

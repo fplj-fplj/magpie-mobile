@@ -18,6 +18,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
 import cc.fplj.magpiemobile.core.GatewayEngineController.Phase
+import cc.fplj.magpiemobile.core.CatalogModel
 import cc.fplj.magpiemobile.core.ModelEntry
 import cc.fplj.magpiemobile.core.UsageRecord
 import cc.fplj.magpiemobile.theme.MagpieTheme
@@ -38,6 +39,44 @@ class GatewayControlPanelInstrumentedTest {
         models = listOf(ModelEntry("a", "云雀 · 快速", "Local", 8192), ModelEntry("b", "山雀 · 推理", "Local", 8192)),
     )
 
+    @Test fun referenceLookupIsIndependentOfTheActiveModelAndCanFindRowsBeyondTheFirstPage() {
+        val entries = List(26) { CatalogModel("swift/$it", name = "Swift $it", maker = "Local") } +
+            CatalogModel("cloud/vision", "云雀视觉", "Cloud", context = 128000, output = 8192, images = true)
+        var reads = 0
+        var selected: Pair<String, ProviderSessionKey>? = null
+        val state = mutableStateOf(UsageUiState())
+        compose.setContent {
+            MagpieTheme(darkTheme = false) {
+                Surface(Modifier.fillMaxSize()) {
+                    Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp)) {
+                        ModelCatalogCard(catalog, true, true, {}) { id, expected -> selected = id to expected }
+                        ReferenceCatalogCard(true, state.value) {
+                            reads++
+                            state.value = UsageUiState(catalogLoaded = true, catalog = entries)
+                        }
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("浏览参考目录").performScrollTo().performClick()
+        compose.onNodeWithText("支持图片").performClick()
+        compose.onNodeWithText("云雀视觉").assertIsDisplayed()
+        compose.onNodeWithText("Swift 1").assertDoesNotExist()
+        captureWorkspace("reference-models.png")
+        compose.onNodeWithTag("reference-search").performTextInput("swift")
+        compose.onNodeWithText("未找到匹配项", substring = true).assertExists()
+        compose.onNodeWithContentDescription("清除搜索").performClick()
+        compose.onNodeWithTag("reference-search").performTextInput("CLOUD")
+        compose.onNodeWithText("云雀视觉").assertExists()
+        compose.onNodeWithContentDescription("关闭参考目录").performClick()
+        compose.onNodeWithTag("reference-search").assertDoesNotExist()
+        assertEquals(1, reads)
+        assertEquals(null, selected)
+        compose.onNodeWithTag("catalog-model-selector").performScrollTo().performClick()
+        compose.onNodeWithTag("model-option:b").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals("b" to session, selected) }
+    }
+
     @Test fun usageFiltersAreLocalAndReadingMoreRequiresATap() {
         val records = listOf(
             UsageRecord(model = "swift-chat", statusCode = 200, durationMs = 320, totalTokens = 170),
@@ -50,7 +89,7 @@ class GatewayControlPanelInstrumentedTest {
         compose.setContent {
             MagpieTheme(darkTheme = false) {
                 Surface(Modifier.fillMaxSize()) {
-                    Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
+                    Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp)) {
                         RequestActivity(true, UsageUiState(requests = records)) { refreshes.add(it) }
                     }
                 }
@@ -79,7 +118,7 @@ class GatewayControlPanelInstrumentedTest {
         compose.setContent {
             MagpieTheme(darkTheme = false) {
                 Surface(Modifier.fillMaxSize()) {
-                    Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp)) {
+                    Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp)) {
                         GatewayControlPanel(
                             Phase.RUNNING, false, connection.value, shell.value, chatSending = false,
                             onRetryConnection = {}, onRefreshModels = { refreshes++ },
@@ -116,7 +155,7 @@ class GatewayControlPanelInstrumentedTest {
             MagpieTheme(darkTheme = true) {
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1.45f)) {
                     Surface(Modifier.fillMaxSize()) {
-                        Box {
+                        Box(Modifier.safeDrawingPadding()) {
                             Column(Modifier.widthIn(max = 320.dp).verticalScroll(rememberScrollState()).padding(12.dp)) {
                                 GatewayControlPanel(
                                     Phase.RUNNING, stopping.value, ready, catalog.copy(models = emptyList()), chatSending = false,

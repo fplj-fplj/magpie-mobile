@@ -32,7 +32,12 @@ data class UsageUiState(
     val speeds: Map<String, ModelSpeed> = emptyMap(),
     /** models.dev 已同步目录（/api/catalog/models）；只读元数据。 */
     val catalog: List<CatalogModel> = emptyList(),
-)
+    val catalogLoading: Boolean = false,
+    val catalogLoaded: Boolean = false,
+    val catalogError: Boolean = false,
+) {
+    val busy: Boolean get() = loading || insightsLoading || catalogLoading
+}
 
 /**
  * Manages request audit trail and usage statistics for the Gateway Dashboard.
@@ -63,6 +68,8 @@ class UsageViewModel(
     private var insightsGeneration = 0L
     private var requestsJob: Job? = null
     private var insightsJob: Job? = null
+    private var catalogJob: Job? = null
+    private var catalogGeneration = 0L
     private var owner: Long? = null
 
     /** Keep data across Activity recreation, but invalidate reads when the core session changes. */
@@ -96,9 +103,32 @@ class UsageViewModel(
     fun clear() {
         ++requestGeneration
         ++insightsGeneration
+        ++catalogGeneration
         requestsJob?.cancel()
         insightsJob?.cancel()
+        catalogJob?.cancel()
         mutable.update { UsageUiState() }
+    }
+
+    /** Read only the core's existing reference catalog. It is not a provider discovery. */
+    fun loadCatalog() {
+        if (owner == null || mutable.value.catalogLoading) return
+        val generation = ++catalogGeneration
+        mutable.update { it.copy(catalogLoading = true, catalogError = false) }
+        catalogJob = viewModelScope.launch {
+            try {
+                val entries = catalogReader()
+                if (generation == catalogGeneration) {
+                    mutable.update { it.copy(catalog = entries, catalogLoading = false, catalogLoaded = true) }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                if (generation == catalogGeneration) {
+                    mutable.update { it.copy(catalogLoading = false, catalogError = true) }
+                }
+            }
+        }
     }
 
     /** 拉取用量洞察（热力图 + 额度配额 + 额度历史）；只读端点，失败不阻塞主状态。 */
@@ -112,11 +142,10 @@ class UsageViewModel(
                 val quotas = withContext(ioDispatcher) { insightsReader(UsageInsightEndpoint.QUOTAS) }
                 val history = withContext(ioDispatcher) { insightsReader(UsageInsightEndpoint.QUOTAS_HISTORY) }
                 val summary = withContext(ioDispatcher) { summaryReader("today") }
-                // 速度与目录为独立弹性数据：单点失败只清空自身，不影响主洞察。
+                // 速度数据单点失败只清空自身，不影响主洞察。
                 val speeds = try { speedsReader() } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyMap() }
-                val catalog = try { catalogReader() } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
                 if (generation == insightsGeneration) {
-                    mutable.update { it.copy(insightsLoading = false, heatmapJson = heatmap, quotasJson = quotas, historyJson = history, summaryJson = summary, speeds = speeds, catalog = catalog) }
+                    mutable.update { it.copy(insightsLoading = false, heatmapJson = heatmap, quotasJson = quotas, historyJson = history, summaryJson = summary, speeds = speeds) }
                 }
             } catch (e: CancellationException) {
                 throw e

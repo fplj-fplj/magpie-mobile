@@ -136,25 +136,3 @@ internal fun ModelSpeedsCard(usageState: UsageUiState) {
         }
     }
 }
-
-/**
- * A4：模型目录（GET /api/catalog/models，models.dev 已同步子集）。
- * 只读元数据：条目总数 + 前 8 条 id/名称/上下文窗口。
- */
-@Composable
-internal fun CatalogCard(usageState: UsageUiState) {
-    if (usageState.catalog.isEmpty()) return
-    SectionCard(title = "模型目录（models.dev 已同步）") {
-        Text("共 " + usageState.catalog.size + " 个去重条目；价格为参考，不涉及任何凭据。", style = MaterialTheme.typography.bodySmall)
-        usageState.catalog.take(8).forEach { m ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(
-                    m.id + if (m.name.isNotBlank()) " · " + m.name else "",
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 1,
-                )
-                Text(if (m.context > 0) (m.context / 1000).toString() + "K ctx" else "", style = MaterialTheme.typography.bodySmall)
-            }
-        }
-    }
-}

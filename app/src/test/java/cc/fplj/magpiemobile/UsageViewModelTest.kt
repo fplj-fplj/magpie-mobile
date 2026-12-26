@@ -1,6 +1,7 @@
 package cc.fplj.magpiemobile
 
 import cc.fplj.magpiemobile.core.UsageRecord
+import cc.fplj.magpiemobile.core.CatalogModel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -144,6 +145,53 @@ class UsageViewModelTest {
         vm.refresh(100)
         advanceUntilIdle()
         assertEquals(50, seenLimit.get())
+    }
+
+    @Test
+    fun referenceReadIsExplicitAndPreservesResultsOnFailureWithinOneSession() = runTest(testDispatcher) {
+        val entries = listOf(CatalogModel("id", "full name"))
+        var reads = 0
+        val vm = UsageViewModel(
+            catalogReader = { if (++reads == 1) entries else error("private failure") },
+            insightsReader = { "{}" }, summaryReader = { "{}" }, speedsReader = { emptyMap() },
+            ioDispatcher = testDispatcher,
+        )
+        vm.loadCatalog()
+        vm.attach(20)
+        vm.loadInsights()
+        advanceUntilIdle()
+        assertEquals(0, reads)
+        vm.loadCatalog()
+        advanceUntilIdle()
+        assertEquals(entries, vm.state.value.catalog)
+        assertTrue(vm.state.value.catalogLoaded)
+        vm.loadCatalog()
+        advanceUntilIdle()
+        assertTrue(vm.state.value.catalogError)
+        assertEquals(entries, vm.state.value.catalog)
+        assertFalse(vm.state.value.busy)
+        vm.attach(21)
+        assertEquals(UsageUiState(), vm.state.value)
+    }
+
+    @Test
+    fun reconnectRejectsLateCatalogAndDuplicateOpensDoNotRace() = runTest(testDispatcher) {
+        val late = CompletableDeferred<List<CatalogModel>>()
+        var reads = 0
+        val vm = UsageViewModel(catalogReader = {
+            reads++
+            withContext(NonCancellable) { late.await() }
+        })
+        vm.attach(20)
+        vm.loadCatalog()
+        vm.loadCatalog()
+        advanceUntilIdle()
+        assertTrue(vm.state.value.busy)
+        assertEquals(1, reads)
+        vm.attach(21)
+        late.complete(listOf(CatalogModel("old")))
+        advanceUntilIdle()
+        assertEquals(UsageUiState(), vm.state.value)
     }
 
     @Test
