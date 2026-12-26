@@ -29,11 +29,14 @@ class RoutingViewModelTest {
     @Test
     fun addInvalidRuleSetsError() {
         val vm = RoutingViewModel()
-        vm.addRule("bad alias with spaces", "target")
+        assertFalse(vm.addRule("bad alias with spaces", "target"))
 
         val state = vm.state.value
         assertTrue(state.rules.isEmpty())
         assertTrue(state.error.contains("别名格式无效"))
+        assertTrue(vm.addRule("alias", "target", listOf("backup", "another")))
+        assertEquals(listOf("target", "backup", "another"), vm.state.value.rules.single().resolutionChain())
+        assertTrue(vm.state.value.error.isEmpty())
     }
 
     @Test

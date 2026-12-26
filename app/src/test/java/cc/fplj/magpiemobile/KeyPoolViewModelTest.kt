@@ -6,6 +6,36 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class KeyPoolViewModelTest {
+    @Test
+    fun previewUsesAliasesOnlyAndSwitchingProvidersPreservesIndependentRotation() {
+        val vm = KeyPoolViewModel()
+        vm.addExample("A", "alpha")
+        vm.addExample("A", "beta")
+        assertTrue(vm.state.value.keys.all { it.maskedSecret.isEmpty() })
+        vm.previewNext()
+        assertEquals("alpha", vm.state.value.lastAccount)
+        vm.addExample("B", "alpha")
+        assertEquals(listOf("alpha"), vm.state.value.keys.map { it.id })
+        vm.toggleKey("alpha")
+        vm.previewNext()
+        assertTrue(vm.state.value.error.isNotBlank())
+        assertEquals(null, vm.state.value.lastAccount)
+        vm.selectProvider("A")
+        vm.previewNext()
+        assertEquals("beta", vm.state.value.lastAccount)
+        vm.toggleKey("alpha")
+        repeat(3) {
+            vm.previewNext()
+            assertEquals("beta", vm.state.value.lastAccount)
+        }
+        vm.selectProvider("B")
+        assertFalse(vm.state.value.keys.single().enabled)
+        vm.removeKey("alpha")
+        assertEquals(listOf("A"), vm.state.value.providers)
+        vm.selectProvider("A")
+        assertEquals(listOf("alpha", "beta"), vm.state.value.keys.map { it.id })
+    }
+
 
     @Test
     fun addKeyMasksSecretAndAddsToPool() {

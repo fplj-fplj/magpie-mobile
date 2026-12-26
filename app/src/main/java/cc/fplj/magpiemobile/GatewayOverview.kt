@@ -18,8 +18,8 @@ internal enum class GatewaySection(val title: String, val detail: String, val sy
     CONNECTION("接入应用", "端点、密钥与连接示例", AppSymbol.GATEWAY),
     KEYS("客户端密钥", "签发密钥，管理模型与额度限制", AppSymbol.KEY),
     USAGE("用量与速度", "近期请求、额度与模型速度", AppSymbol.USAGE),
-    ROUTING("路由与号池", "模型别名、降级与密钥轮询", AppSymbol.ROUTE),
-    MODELS("模型目录", "当前可用模型与完整目录", AppSymbol.MODELS),
+    ROUTING("路由与号池", "网页配置与本机轮询演示", AppSymbol.ROUTE),
+    MODELS("模型目录", "选择聊天模型，浏览参考资料", AppSymbol.MODELS),
     PLUGINS("插件与工具", "官方插件、工具、中间件与 Hooks", AppSymbol.PLUGIN),
     SYSTEM("系统与诊断", "网络、电池、运行输出与版本", AppSymbol.DEVICE),
 }

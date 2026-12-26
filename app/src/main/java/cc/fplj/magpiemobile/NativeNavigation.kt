@@ -152,6 +152,9 @@ fun Dashboard(
     val catalogShell = if (shell.catalogValid && catalogSession == null) shell.copy(
         catalogValid = false, modelsNotice = "核心连接已变化，模型目录尚未确认。",
     ) else shell
+    val confirmedModel = shell.selectedModel.takeIf { selected ->
+        catalogSession != null && !shell.loadingModels && shell.models.any { it.id == selected }
+    }.orEmpty()
     val pluginSession = liveSession
     LaunchedEffect(liveSession) { appShell.connectionChanged() }
     LaunchedEffect(pluginSession) { officialPlugins.attach(pluginSession) }
@@ -216,7 +219,11 @@ fun Dashboard(
                                 ) else MaterialTheme.typography.titleMedium,
                                 modifier = Modifier.semantics { heading() },
                             )
-                            if (section != null) Text(pageTitle(shell.page), style = MaterialTheme.typography.labelSmall)
+                            if (section != null) Text(
+                                section.detail, style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                         Text(
                             if (stopping) "停止中" else if (clientReady) "已连接" else gatewayLabel(gateway.phase),
@@ -331,7 +338,6 @@ fun Dashboard(
                         ),
                     ) {
                         if (destinationSection != null) {
-                            if (destinationSection != GatewaySection.PLUGINS) PageHeading(destinationSection.title, destinationSection.detail)
                             when (destinationSection) {
                                 GatewaySection.CONNECTION -> {
                                     SectionCard("核心连接") {
@@ -343,9 +349,7 @@ fun Dashboard(
                                         running && !stopping,
                                         clientReady,
                                         liveSession?.let(NativeCoreSession::maskedGatewayKeyFor),
-                                        catalogShell.selectedModel.takeIf {
-                                            catalogSession != null && catalogShell.models.any { model -> model.id == it }
-                                        }.orEmpty(),
+                                        confirmedModel,
                                         expectedSession = liveSession,
                                     )
                                 }
@@ -356,8 +360,22 @@ fun Dashboard(
                                     ModelSpeedsCard(usageState)
                                 }
                                 GatewaySection.ROUTING -> {
-                                    ModelRoutingCard(clientReady, routingViewModel, routingState)
-                                    KeyPoolingCard(clientReady, keyPoolViewModel, keyPoolState)
+                                    SectionCard("网关配置") {
+                                        Text(
+                                            when {
+                                                !clientReady -> "连接网关后，即可打开官方编辑器。"
+                                                !connection.webEditor -> "当前核心未提供网页编辑器。"
+                                                else -> "在官方网页中配置模型别名、回退和多账号。"
+                                            },
+                                            style = MaterialTheme.typography.bodyMedium,
+                                        )
+                                        EditorChoiceCard(
+                                            clientReady && connection.webEditor && !providerBusy, externalState,
+                                            { appShell.selectPage(AppPage.PROVIDERS) }, ::openBrowserEditor,
+                                            nativeSelected = false,
+                                        )
+                                    }
+                                    RoutingExamples(routingViewModel, routingState, keyPoolViewModel, keyPoolState, confirmedModel)
                                 }
                                 GatewaySection.MODELS -> {
                                     ModelCatalogCard(catalogShell, clientReady, !chat.sending, appShell::refreshModels, ::selectConfirmedModel)

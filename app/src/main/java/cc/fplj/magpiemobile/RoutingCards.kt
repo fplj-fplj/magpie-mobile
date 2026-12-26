@@ -3,213 +3,168 @@ package cc.fplj.magpiemobile
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import cc.fplj.magpiemobile.core.GatewayEngineController
-import cc.fplj.magpiemobile.core.SecretRedactor
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import cc.fplj.magpiemobile.core.ModelRoutingTable
+import cc.fplj.magpiemobile.theme.UiSpacing
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ModelRoutingCard(
-    clientReady: Boolean,
-    viewModel: RoutingViewModel,
-    routingState: RoutingUiState,
+internal fun RoutingExamples(
+    routing: RoutingViewModel,
+    rules: RoutingUiState,
+    pool: KeyPoolViewModel,
+    accounts: KeyPoolUiState,
+    currentModel: String,
 ) {
-    var newAlias by remember { mutableStateOf("") }
-    var newTarget by remember { mutableStateOf("") }
-    var newFallback by remember { mutableStateOf("") }
-
-    ContentCard {
-            Text("本机路由示例", style = MaterialTheme.typography.titleMedium)
-            Text(
-                "本页规则只保存在内存，尚未写入核心。实际网关路由请使用上方的官方网页编辑器配置。",
-                style = MaterialTheme.typography.bodySmall
-            )
-
-            if (routingState.rules.isEmpty()) {
-                Text("尚无本机路由示例；实际网关规则请在官方网页中查看。", style = MaterialTheme.typography.bodySmall)
-            } else {
-                routingState.rules.forEach { rule ->
-                    Surface(
-                        shape = MaterialTheme.shapes.small,
-                        tonalElevation = 1.dp,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    rule.alias + " -> " + rule.targetModel,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = if (rule.enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline
-                                )
-                                if (rule.fallbackModels.isNotEmpty()) {
-                                    Text(
-                                        "回退链: " + rule.fallbackModels.joinToString(", "),
-                                        style = MaterialTheme.typography.labelSmall
-                                    )
-                                }
-                            }
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                TextButton(onClick = { viewModel.toggleRule(rule.alias) }) {
-                                    Text(if (rule.enabled) "已启用" else "已停用")
-                                }
-                                TextButton(onClick = { viewModel.removeRule(rule.alias) }) {
-                                    Text("删除", color = MaterialTheme.colorScheme.error)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                OutlinedTextField(
-                    value = newAlias,
-                    onValueChange = { newAlias = it },
-                    label = { Text("请求别名 (例如: fast-chat)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+    var example by rememberSaveable { mutableStateOf("") }
+    SectionCard("本机演示") {
+        Text(
+            "试排路由顺序或模拟账号轮询。示例仅保留在内存中，不修改网关配置，也不会发出请求。",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(UiSpacing.small)) {
+            listOf("模型路由", "账号轮询").forEach { name ->
+                FilterChip(
+                    selected = example == name,
+                    onClick = { example = if (example == name) "" else name },
+                    label = { Text(name) }, modifier = Modifier.heightIn(min = UiSpacing.touch),
                 )
-                OutlinedTextField(
-                    value = newTarget,
-                    onValueChange = { newTarget = it },
-                    label = { Text("目标模型 (例如: openai/gpt-4o-mini)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = newFallback,
-                    onValueChange = { newFallback = it },
-                    label = { Text("备选回退模型 (可选，英文逗号分隔)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Button(
-                    enabled = newAlias.isNotBlank() && newTarget.isNotBlank(),
-                    onClick = {
-                        val fallbacks = newFallback.split(",").map { it.trim() }.filter { it.isNotEmpty() }
-                        viewModel.addRule(newAlias, newTarget, fallbacks)
-                        newAlias = ""
-                        newTarget = ""
-                        newFallback = ""
-                    }
-                ) {
-                    Text("添加路由规则")
-                }
             }
-
-            if (routingState.error.isNotEmpty()) {
-                Text(routingState.error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-            }
-            if (routingState.notice.isNotEmpty()) {
-                Text(routingState.notice, color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.bodySmall)
-            }
+        }
+        when (example) {
+            "模型路由" -> RoutePreview(routing, rules, currentModel)
+            "账号轮询" -> RoundRobinPreview(pool, accounts)
+        }
     }
 }
 
-
 @Composable
-internal fun KeyPoolingCard(
-    clientReady: Boolean,
-    viewModel: KeyPoolViewModel,
-    poolState: KeyPoolUiState,
-) {
-    var newKeyId by remember { mutableStateOf("") }
-    var newSecret by remember { mutableStateOf("") }
-    var providerInput by remember { mutableStateOf("openai") }
-
-    ContentCard {
-            Text("本机号池示例", style = MaterialTheme.typography.titleMedium)
-            Text(
-                "本页仅记录内存示例，尚未写入核心。实际提供商多 Key 与账号池请在官方网页中配置。",
-                style = MaterialTheme.typography.bodySmall
-            )
-
-            if (poolState.keys.isEmpty()) {
-                Text("尚无本机号池示例。", style = MaterialTheme.typography.bodySmall)
-            } else {
-                poolState.keys.forEach { keyEntry ->
-                    Surface(
-                        shape = MaterialTheme.shapes.small,
-                        tonalElevation = 1.dp,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    keyEntry.id + " (" + keyEntry.maskedSecret + ")",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = if (keyEntry.enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline
-                                )
-                            }
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                TextButton(onClick = { viewModel.toggleKey(keyEntry.id) }) {
-                                    Text(if (keyEntry.enabled) "已启用" else "已停用")
-                                }
-                                TextButton(onClick = { viewModel.removeKey(keyEntry.id) }) {
-                                    Text("移除")
-                                }
-                            }
-                        }
-                    }
-                }
+private fun RoutePreview(viewModel: RoutingViewModel, state: RoutingUiState, currentModel: String) {
+    var alias by remember { mutableStateOf("") }
+    var target by remember { mutableStateOf("") }
+    var fallback by remember { mutableStateOf("") }
+    val table = remember(state.rules) { ModelRoutingTable(state.rules) }
+    state.rules.forEach { rule ->
+        PreviewEntry(
+            title = rule.alias, enabled = rule.enabled,
+            detail = if (rule.enabled) table.resolve(rule.alias).joinToString(" → ") else "停用时沿用请求中的模型名",
+            onToggle = { viewModel.toggleRule(rule.alias) }, onRemove = { viewModel.removeRule(rule.alias) },
+        )
+    }
+    OutlinedTextField(
+        value = alias, onValueChange = { alias = it; viewModel.clearNotice() },
+        label = { Text("请求别名") }, placeholder = { Text("fast-chat") },
+        singleLine = true, modifier = Modifier.fillMaxWidth(),
+    )
+    OutlinedTextField(
+        value = target, onValueChange = { target = it; viewModel.clearNotice() },
+        label = { Text("目标模型") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+    )
+    if (currentModel.isNotBlank() && target != currentModel) {
+        TextButton(onClick = { target = currentModel; viewModel.clearNotice() }) { Text("填入当前聊天模型") }
+    }
+    OutlinedTextField(
+        value = fallback, onValueChange = { fallback = it; viewModel.clearNotice() },
+        label = { Text("备选模型（可选）") }, supportingText = { Text("按回退顺序填写，用逗号分隔。") },
+        singleLine = true, modifier = Modifier.fillMaxWidth(),
+    )
+    PreviewFeedback(state.error, state.notice)
+    Button(
+        enabled = alias.isNotBlank() && target.isNotBlank(),
+        modifier = Modifier.heightIn(min = UiSpacing.touch),
+        onClick = {
+            if (viewModel.addRule(alias, target, fallback.split(',', '，'))) {
+                alias = ""
+                target = ""
+                fallback = ""
             }
-
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                OutlinedTextField(
-                    value = providerInput,
-                    onValueChange = { providerInput = it },
-                    label = { Text("提供商标识 (例如: openai)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = newKeyId,
-                    onValueChange = { newKeyId = it },
-                    label = { Text("密钥标识 (例如: account-2)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = newSecret,
-                    onValueChange = { newSecret = it },
-                    label = { Text("API Key 内容 (sk-...)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Button(
-                    enabled = providerInput.isNotBlank() && newKeyId.isNotBlank() && newSecret.isNotBlank(),
-                    onClick = {
-                        viewModel.addKey(providerInput, newKeyId, newSecret)
-                        newKeyId = ""
-                        newSecret = ""
-                    }
-                ) {
-                    Text("添加至密钥池")
-                }
-            }
-
-            if (poolState.error.isNotEmpty()) {
-                Text(poolState.error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-            }
-            if (poolState.notice.isNotEmpty()) {
-                Text(poolState.notice, color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.bodySmall)
-            }
+        },
+    ) {
+        Text(if (state.rules.any { it.alias == alias.trim() }) "更新示例规则" else "添加示例规则")
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RoundRobinPreview(viewModel: KeyPoolViewModel, state: KeyPoolUiState) {
+    var account by remember { mutableStateOf("") }
+    var provider by remember(state.providerId) { mutableStateOf(state.providerId.ifBlank { "local" }) }
+    Text("只填写示例别名，请勿输入真实密钥。", style = MaterialTheme.typography.bodySmall)
+    if (state.providers.isNotEmpty()) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(UiSpacing.small)) {
+            state.providers.forEach { name ->
+                FilterChip(
+                    selected = state.providerId == name,
+                    onClick = { provider = name; viewModel.selectProvider(name) }, label = { Text(name) },
+                    modifier = Modifier.heightIn(min = UiSpacing.touch),
+                )
+            }
+        }
+    }
+    state.keys.forEach { entry ->
+        PreviewEntry(
+            title = entry.id, enabled = entry.enabled,
+            detail = if (state.lastAccount == entry.id) "本次选中" else if (entry.enabled) "参与轮询" else "已暂停",
+            onToggle = { viewModel.toggleKey(entry.id) }, onRemove = { viewModel.removeKey(entry.id) },
+        )
+    }
+    if (state.keys.isNotEmpty()) {
+        OutlinedButton(
+            enabled = state.keys.any { it.enabled }, onClick = viewModel::previewNext,
+            modifier = Modifier.heightIn(min = UiSpacing.touch),
+        ) { Text("模拟下一次请求") }
+    }
+    OutlinedTextField(
+        value = provider, onValueChange = { provider = it; viewModel.clearNotice() },
+        label = { Text("提供商标识") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+    )
+    OutlinedTextField(
+        value = account, onValueChange = { account = it; viewModel.clearNotice() },
+        label = { Text("账号别名") }, placeholder = { Text("account-2") },
+        singleLine = true, modifier = Modifier.fillMaxWidth(),
+    )
+    PreviewFeedback(state.error, state.notice)
+    Button(
+        enabled = provider.isNotBlank() && account.isNotBlank(),
+        onClick = { viewModel.addExample(provider, account); account = "" },
+        modifier = Modifier.heightIn(min = UiSpacing.touch),
+    ) { Text("添加示例账号") }
+}
+
+@Composable
+private fun PreviewEntry(
+    title: String, detail: String, enabled: Boolean, onToggle: () -> Unit, onRemove: () -> Unit,
+) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(
+                detail, style = MaterialTheme.typography.bodySmall,
+                color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(
+            checked = enabled, onCheckedChange = { onToggle() },
+            modifier = Modifier.semantics { contentDescription = "启用 $title" },
+        )
+        IconButton(onClick = onRemove) { AppIcon(AppSymbol.DELETE, description = "移除 $title") }
+    }
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+}
+
+@Composable
+private fun PreviewFeedback(error: String, notice: String) {
+    if (error.isNotEmpty() || notice.isNotEmpty()) {
+        Text(
+            error.ifBlank { notice }, style = MaterialTheme.typography.bodySmall,
+            color = if (error.isNotEmpty()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
+    }
+}
