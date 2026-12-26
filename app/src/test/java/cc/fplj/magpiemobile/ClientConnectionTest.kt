@@ -28,7 +28,7 @@ class ClientConnectionTest {
             RegisteredGatewayKey("proxy", "Router", aliases = mapOf("vision" to "Cloud/Target")),
         )
         assertEquals(keys, matchingClientKeys(keys, "  "))
-        assertEquals(keys.take(1), matchingClientKeys(keys, "swIFT"))
+        assertEquals(keys.take(2), matchingClientKeys(keys, "swIFT"))
         assertEquals(keys.takeLast(1), matchingClientKeys(keys, " fast "))
         assertEquals(keys.take(2), matchingClientKeys(keys, "Swift"))
         assertEquals(listOf(keys.last()), matchingClientKeys(keys, "target"))
