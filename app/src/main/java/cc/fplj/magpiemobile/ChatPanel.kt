@@ -1,8 +1,8 @@
 package cc.fplj.magpiemobile
 
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.scrollBy
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,12 +32,12 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -53,17 +53,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cc.fplj.magpiemobile.data.StoredChatMessage
 import cc.fplj.magpiemobile.theme.UiSpacing
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalComposeUiApi::class)
@@ -79,6 +82,9 @@ fun ChatPanel(
     providerBusy: Boolean,
     onOpenGateway: () -> Unit = {},
     onOpenProviders: () -> Unit = {},
+    gatewayConnected: Boolean = canConnect,
+    loadingCatalog: Boolean = false,
+    onRefreshCatalog: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -103,12 +109,20 @@ fun ChatPanel(
         if (modelSheetSession != catalogSession) modelSheet = false
     }
 
+    val canChooseModel = canConnect && catalogSession != null && modelIds.isNotEmpty() &&
+        idle && state.selected?.legacy != true
+    fun showModels() {
+        if (!canChooseModel) return
+        modelSheetSession = catalogSession
+        modelSheet = true
+    }
+
     Surface(
         modifier = modifier
             .fillMaxSize()
             .testTag("chat-panel")
             .semantics { testTagsAsResourceId = true },
-        color = MaterialTheme.colorScheme.background,
+        color = androidx.compose.ui.graphics.Color.Transparent,
     ) {
         Column(
             modifier = Modifier
@@ -122,39 +136,31 @@ fun ChatPanel(
             ),
         ) {
             if (!compactChrome) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(UiSpacing.small),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         state.selected?.title ?: "新的对话",
                         modifier = Modifier.weight(1f).semantics { heading() },
-                        style = MaterialTheme.typography.titleLarge,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.headlineSmall,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
-                    Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = if (state.sending) MaterialTheme.colorScheme.primaryContainer
-                        else MaterialTheme.colorScheme.surfaceContainerHigh,
-                        contentColor = if (state.sending) MaterialTheme.colorScheme.onPrimaryContainer
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                    ) {
-                        Text(
-                            when {
-                                state.sending -> "生成中"
-                                state.selected?.legacy == true -> "只读"
-                                else -> "本机"
-                            },
-                            modifier = Modifier.padding(horizontal = UiSpacing.inset, vertical = UiSpacing.tiny),
-                            style = MaterialTheme.typography.labelSmall,
-                        )
+                    IconButton(enabled = !state.busy && !state.sending, onClick = viewModel::refresh) {
+                        AppIcon(AppSymbol.REFRESH, description = "重读记录")
                     }
+                    IconButton(
+                        enabled = idle, modifier = Modifier.testTag("chat-history"),
+                        onClick = { historyOpen = true },
+                    ) { AppIcon(AppSymbol.HISTORY, description = "历史会话") }
+                    IconButton(
+                        enabled = idle && !providerBusy,
+                        onClick = viewModel::newConversation,
+                        modifier = Modifier.testTag("chat-new-conversation"),
+                        colors = IconButtonDefaults.iconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        ),
+                    ) { AppIcon(AppSymbol.ADD, description = "新会话") }
                 }
             }
-
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -162,15 +168,18 @@ fun ChatPanel(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ModelSelectionField(
-                    displayName = if (selectedModel.isBlank()) "选择模型"
-                    else selectedEntry?.displayName ?: selectedModel,
-                    enabled = canConnect && catalogSession != null && modelIds.isNotEmpty() &&
-                        idle && state.selected?.legacy != true,
+                    displayName = when {
+                        loadingCatalog -> "正在读取模型…"
+                        !canConnect -> "等待模型连接"
+                        modelIds.isEmpty() -> "暂无可用模型"
+                        else -> selectedEntry?.displayName ?: "选择模型"
+                    },
+                    enabled = canChooseModel,
                     modifier = Modifier.weight(1f).testTag("chat-model-selector").semantics {
                         testTagsAsResourceId = true
                     },
                     compact = true,
-                    onClick = { modelSheetSession = catalogSession; modelSheet = true },
+                    onClick = ::showModels,
                 )
                 if (compactChrome) {
                     CompactConversationMenu(
@@ -187,33 +196,16 @@ fun ChatPanel(
                 }
             }
 
-            if (!compactChrome) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(UiSpacing.tiny),
+            if (!compactChrome && (state.viewingOlderMessages || state.olderMessages)) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(UiSpacing.small),
                 ) {
-                    TextButton(
-                        enabled = idle && !providerBusy,
-                        onClick = viewModel::newConversation,
-                    ) { Text("新会话", maxLines = 1) }
-                    TextButton(enabled = idle, onClick = { historyOpen = true }) {
-                        Text("历史会话", maxLines = 1)
-                    }
-                    TextButton(
-                        enabled = !state.busy && !state.sending,
-                        onClick = viewModel::refresh,
-                    ) { Text("重读记录", maxLines = 1) }
-                    if (state.viewingOlderMessages) {
-                        TextButton(enabled = idle, onClick = viewModel::refresh) {
-                            Text("回最新消息", maxLines = 1)
-                        }
-                    }
                     if (state.olderMessages) {
-                        TextButton(enabled = idle, onClick = viewModel::olderMessages) {
-                            Text("更早 50 条", maxLines = 1)
-                        }
+                        TextButton(enabled = idle, onClick = viewModel::olderMessages) { Text("更早 50 条") }
+                    }
+                    if (state.viewingOlderMessages) {
+                        TextButton(enabled = idle, onClick = viewModel::refresh) { Text("回最新消息") }
                     }
                 }
             }
@@ -227,7 +219,11 @@ fun ChatPanel(
             }
 
             if (state.messages.isNotEmpty() || liveVisible) {
-                ChatMessageTimeline(state, compactChrome, Modifier.weight(1f))
+                ChatMessageTimeline(
+                    state, compactChrome, Modifier.weight(1f),
+                    onReuse = if (idle && state.selected?.legacy == false && !state.contextBlocked)
+                        viewModel::reusePrompt else null,
+                )
             } else if (state.busy) {
                 Box(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -242,8 +238,13 @@ fun ChatPanel(
                 ) {
                     ChatSetupState(
                         canConnect = canConnect,
-                        hasSelectedModel = selectedModel.isNotBlank(),
-                        showSuggestions = !compactChrome,
+                        hasSelectedModel = selectedEntry != null,
+                        hasModels = modelIds.isNotEmpty(),
+                        showSuggestions = !compactChrome && state.draft.isEmpty(),
+                        gatewayConnected = gatewayConnected,
+                        loadingCatalog = loadingCatalog,
+                        onChooseModel = ::showModels,
+                        onRefreshCatalog = onRefreshCatalog,
                         onSuggestionSelected = viewModel::editDraft,
                         onOpenGateway = onOpenGateway,
                         onOpenProviders = onOpenProviders,
@@ -266,7 +267,7 @@ fun ChatPanel(
                     color = MaterialTheme.colorScheme.error,
                 )
             }
-            if (!canConnect && !compactChrome) {
+            if (!canConnect && !compactChrome && state.messages.isNotEmpty()) {
                 Text(
                     "连接网关并选择可用模型后即可发送。",
                     style = MaterialTheme.typography.bodySmall,
@@ -295,7 +296,7 @@ fun ChatPanel(
                             .testTag("chat-draft")
                             .semantics { testTagsAsResourceId = true },
                         minLines = 1,
-                        maxLines = 5,
+                        maxLines = if (compactChrome) 3 else 5,
                         placeholder = { Text("写下你的问题…") },
                         shape = MaterialTheme.shapes.medium,
                         colors = OutlinedTextFieldDefaults.colors(
@@ -353,6 +354,7 @@ internal fun ChatMessageTimeline(
     compact: Boolean,
     modifier: Modifier = Modifier,
     scrollState: LazyListState = rememberLazyListState(),
+    onReuse: ((Long) -> Unit)? = null,
 ) {
     var followLatest by rememberSaveable(state.selected?.id) { mutableStateOf(true) }
     var wasViewingOlder by rememberSaveable(state.selected?.id) {
@@ -362,6 +364,11 @@ internal fun ChatMessageTimeline(
     val canScrollForward by remember(scrollState) { derivedStateOf { scrollState.canScrollForward } }
     val liveVisible = state.sending || state.partial.isNotEmpty() || state.partialReasoning.isNotEmpty()
 
+    LaunchedEffect(scrollState, state.location) {
+        val id = state.location?.messageId ?: return@LaunchedEffect
+        val index = state.messages.indexOfFirst { it.id == id }
+        if (index >= 0) scrollState.scrollToItem(index)
+    }
     LaunchedEffect(dragged, canScrollForward) {
         if (dragged) followLatest = false
         else if (!canScrollForward && scrollState.layoutInfo.totalItemsCount > 0 &&
@@ -407,7 +414,23 @@ internal fun ChatMessageTimeline(
             verticalArrangement = Arrangement.spacedBy(UiSpacing.card),
             contentPadding = PaddingValues(vertical = if (compact) 0.dp else UiSpacing.small),
         ) {
-            items(state.messages, key = { it.id }) { message -> ChatMessageBubble(message) }
+            items(state.messages, key = { it.id }) { message ->
+                if (message.id == state.location?.messageId) {
+                    Row(
+                        Modifier.padding(bottom = UiSpacing.small).testTag("history-located"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(UiSpacing.small),
+                    ) {
+                        AppIcon(AppSymbol.SEARCH)
+                        Text("匹配的消息", color = MaterialTheme.colorScheme.primary,
+                            style = MaterialTheme.typography.labelLarge)
+                        HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+                Column(Modifier.testTag("chat-message:${message.id}")) {
+                    ChatMessageBubble(message, onReuse)
+                }
+            }
             if (liveVisible) {
                 item(key = "live-current-turn") {
                     LiveAssistantTurn(
@@ -443,21 +466,25 @@ internal fun ChatSetupState(
     showSuggestions: Boolean,
     onSuggestionSelected: (String) -> Unit,
     onOpenGateway: () -> Unit,
+    hasModels: Boolean = true,
+    gatewayConnected: Boolean = canConnect,
+    loadingCatalog: Boolean = false,
+    onChooseModel: () -> Unit = {},
+    onRefreshCatalog: () -> Unit = {},
     onOpenProviders: () -> Unit,
 ) {
+    val ready = canConnect && hasModels && hasSelectedModel
     Column(
-        modifier = Modifier
-            .widthIn(max = UiSpacing.proseWidth)
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .padding(UiSpacing.small),
-        horizontalAlignment = Alignment.Start,
-        verticalArrangement = Arrangement.spacedBy(UiSpacing.small),
+        modifier = Modifier.widthIn(max = UiSpacing.proseWidth).fillMaxWidth()
+            .verticalScroll(rememberScrollState()).padding(UiSpacing.small),
+        verticalArrangement = Arrangement.spacedBy(UiSpacing.inset),
     ) {
-        Text("对话 · CHAT", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
         Text(
             when {
-                !canConnect -> "先连接你的模型服务"
+                !gatewayConnected -> "先连接你的模型服务"
+                loadingCatalog -> "正在读取模型目录…"
+                !canConnect -> "模型目录未确认"
+                !hasModels -> "还没有可用模型"
                 !hasSelectedModel -> "选择一个模型开始对话"
                 else -> "想聊些什么？"
             },
@@ -467,37 +494,63 @@ internal fun ChatSetupState(
         )
         Text(
             when {
-                !canConnect -> "连接网关并读取模型目录后，即可在这里发起对话。"
-                !hasSelectedModel -> "模型目录已就绪；选择模型后就可以开始。"
-                else -> "选一个起点，内容会放进输入框供你修改。"
+                !gatewayConnected -> "启动网关后即可使用模型。离线时也可以查阅本机会话。"
+                loadingCatalog -> "可以先写下问题，等目录就绪再发送。"
+                !canConnect -> "请重新读取当前连接的模型目录。"
+                !hasModels -> "添加一个提供商，或为现有连接启用模型。"
+                !hasSelectedModel -> "从当前网关的可用模型中选择一个。"
+                showSuggestions -> "点选一个起点，再补充你的内容。"
+                else -> "写好后，点发送开始对话。"
             },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        if (canConnect && hasSelectedModel && showSuggestions) {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(UiSpacing.small),
-                verticalArrangement = Arrangement.spacedBy(UiSpacing.tiny),
+        if (ready && showSuggestions) {
+            val prompts = listOf(
+                AppSymbol.MODELS to "把这段文字总结成要点",
+                AppSymbol.CHAT to "用简单的话解释一个复杂概念",
+                AppSymbol.EDIT to "帮我起草一封邮件",
+            )
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(UiSpacing.hairline, MaterialTheme.colorScheme.outlineVariant),
             ) {
-                listOf(
-                    "把这段文字总结成要点",
-                    "用简单的话解释一个复杂概念",
-                    "帮我起草一封邮件",
-                ).forEachIndexed { index, prompt ->
-                    SuggestionChip(
-                        onClick = { onSuggestionSelected(prompt) },
-                        label = { Text(prompt, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        modifier = Modifier.heightIn(min = UiSpacing.touch)
-                            .testTag("chat-suggestion-$index"),
-                    )
+                Column {
+                    prompts.forEachIndexed { index, (symbol, prompt) ->
+                        if (index > 0) HorizontalDivider(
+                            Modifier.padding(horizontal = UiSpacing.medium),
+                            color = MaterialTheme.colorScheme.outlineVariant,
+                        )
+                        Surface(
+                            onClick = { onSuggestionSelected(prompt) },
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.fillMaxWidth().testTag("chat-suggestion-$index"),
+                        ) {
+                            Row(
+                                Modifier.heightIn(min = UiSpacing.touch)
+                                    .padding(horizontal = UiSpacing.inset, vertical = UiSpacing.small),
+                                horizontalArrangement = Arrangement.spacedBy(UiSpacing.small),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                AppIcon(symbol)
+                                Text(prompt, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                                AppIcon(AppSymbol.NEXT, modifier = Modifier.size(UiSpacing.medium))
+                            }
+                        }
+                    }
                 }
             }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(UiSpacing.small)) {
-            if (!canConnect) {
-                TextButton(onClick = onOpenGateway) { Text("网关管理") }
+        } else if (!ready && !loadingCatalog) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(UiSpacing.small)) {
+                when {
+                    !gatewayConnected -> Button(onClick = onOpenGateway) { Text("网关管理") }
+                    !canConnect -> Button(onClick = onRefreshCatalog) { Text("刷新目录") }
+                    !hasModels -> Button(onClick = onOpenProviders) { Text("配置提供商") }
+                    else -> Button(onClick = onChooseModel) { Text("选择模型") }
+                }
+                if (!canConnect || hasModels) TextButton(onClick = onOpenProviders) { Text("模型提供商") }
             }
-            TextButton(onClick = onOpenProviders) { Text("模型提供商") }
         }
     }
 }
@@ -562,9 +615,12 @@ private fun CompactConversationMenu(
 }
 
 @Composable
-private fun ChatMessageBubble(message: StoredChatMessage) {
+private fun ChatMessageBubble(message: StoredChatMessage, onReuse: ((Long) -> Unit)?) {
     when (message.role) {
-        "user" -> UserBubble(text = message.text, footer = messageFooter(message))
+        "user" -> UserBubble(
+            text = message.text, footer = messageFooter(message),
+            onReuse = onReuse?.let { reuse -> { reuse(message.id) } },
+        )
         "assistant" -> AssistantBubble(
             text = message.text,
             reasoning = message.reasoning,
@@ -576,7 +632,7 @@ private fun ChatMessageBubble(message: StoredChatMessage) {
 }
 
 @Composable
-private fun UserBubble(text: String, footer: String) {
+private fun UserBubble(text: String, footer: String, onReuse: (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
         Surface(
             modifier = Modifier.widthIn(max = UiSpacing.proseWidth).fillMaxWidth(0.88f),
@@ -596,13 +652,7 @@ private fun UserBubble(text: String, footer: String) {
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
                 }
-                if (footer.isNotBlank()) {
-                    Text(
-                        footer,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    )
-                }
+                MessageFooter(footer, text, onReuse)
             }
         }
     }
@@ -645,13 +695,40 @@ private fun AssistantBubble(
                     )
                 }
                 if (footer.isNotBlank()) {
-                    Text(
-                        footer,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    MessageFooter(footer, text)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun MessageFooter(footer: String, text: String, onReuse: (() -> Unit)? = null) {
+    val clipboard = rememberSensitiveClipboardManager()
+    val context = LocalContext.current
+    var copied by remember(text) { mutableStateOf(false) }
+    LaunchedEffect(copied) {
+        if (copied) { delay(1600); copied = false }
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(footer, style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
+        if (onReuse != null) {
+            IconButton(onClick = onReuse) {
+                AppIcon(AppSymbol.EDIT, description = "追加到草稿")
+            }
+        }
+        IconButton(enabled = text.isNotEmpty(), onClick = {
+            try {
+                clipboard.setText(AnnotatedString(text))
+                copied = true
+            } catch (_: Exception) {
+                Toast.makeText(context, "无法复制整条消息，请长按选择文字。", Toast.LENGTH_SHORT).show()
+            }
+        }) {
+            AppIcon(
+                if (copied) AppSymbol.CHECK else AppSymbol.COPY,
+                description = if (copied) "已复制正文" else "复制正文",
+            )
         }
     }
 }

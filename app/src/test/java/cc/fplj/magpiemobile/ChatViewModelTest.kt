@@ -206,6 +206,43 @@ class ChatViewModelTest {
 
     private fun messageIds(messages: List<StoredChatMessage>) = messages.map { it.id }
 
+    @Test fun searchReachesOlderChatsAndMessagesAndPreservesIndependentDrafts() {
+        val messages = seedConversation("archive-test", updatedAt = 1, successfulTurns = 32)
+        seedConversationHistory(100, "newer")
+        val vm = vm()
+        val before = settled(vm)
+        assertFalse(before.conversations.any { it.id == "archive-test" })
+        vm.editDraft("另一份草稿")
+        val match = runBlocking { vm.searchHistory("ANSWER-0", 0).single() }
+        assertEquals(before.copy(draft = "另一份草稿"), vm.state.value)
+        vm.openHistoryMatch(match)
+        val located = settled(vm)
+        assertEquals("archive-test", located.selected?.id)
+        assertEquals(messages[1].id, located.location?.messageId)
+        assertTrue(located.viewingOlderMessages)
+        assertEquals(messages.take(26), located.messages)
+        assertTrue(located.draft.isEmpty())
+        vm.editDraft("准备追问")
+        vm.reusePrompt(messages[1].id) // Assistant text is never a prompt shortcut.
+        vm.reusePrompt(messages.last().id) // Not on the current page.
+        assertEquals("准备追问", vm.state.value.draft)
+        vm.reusePrompt(messages.first().id)
+        assertEquals("准备追问\nquestion-0", vm.state.value.draft)
+        vm.refresh()
+        val latest = settled(vm)
+        assertNull(latest.location)
+        assertEquals(messages.takeLast(50), latest.messages)
+        assertEquals("准备追问\nquestion-0", latest.draft)
+        vm.editDraft("a".repeat(65536))
+        vm.reusePrompt(messages[messages.lastIndex - 1].id)
+        assertEquals("a".repeat(65536), vm.state.value.draft)
+        assertTrue(vm.state.value.notice.contains("长度限制"))
+        vm.selectConversation(checkNotNull(before.selected).id)
+        assertEquals("另一份草稿", settled(vm).draft)
+        vm.reusePrompt(messages.first().id)
+        assertEquals("另一份草稿", vm.state.value.draft)
+    }
+
     @Test fun renameConversationUpdatesTitleAndLegacyStaysReadOnly() {
         val vm = vm()
         assertTrue(vm.state.value.ready)

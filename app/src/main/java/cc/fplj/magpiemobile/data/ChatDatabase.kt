@@ -2,6 +2,7 @@ package cc.fplj.magpiemobile.data
 
 import androidx.room.Dao
 import androidx.room.Database
+import androidx.room.Embedded
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
@@ -69,6 +70,13 @@ data class ChatMetadataEntity(@PrimaryKey val key: String, val value: String)
 /** Only full, successful pairs can be selected by the context query. */
 data class SuccessfulChatPair(val userText: String, val assistantText: String)
 
+/** At most one result per chat. Never fetch reasoning or the full body for a result list. */
+data class HistoryMatch(
+    @Embedded val conversation: ConversationSummary,
+    val messageId: Long? = null,
+    val excerpt: String? = null,
+)
+
 @Dao
 interface ChatDao {
     @Insert fun insertConversation(conversation: ConversationEntity)
@@ -81,6 +89,29 @@ interface ChatDao {
 
     @Query("SELECT * FROM conversation WHERE id = :id")
     fun conversation(id: String): ConversationEntity?
+
+    // instr keeps %, _ and backslashes literal. Anchor the excerpt at the most recent hit.
+    @Query("""
+        SELECT c.*, m.id AS messageId,
+               substr(m.text, max(1, instr(lower(m.text), lower(:term)) - 14), 96) AS excerpt
+        FROM conversation c
+        LEFT JOIN message m ON m.id = (
+            SELECT hit.id FROM message hit
+            WHERE hit.conversationId = c.id AND hit.role IN ('user', 'assistant')
+              AND instr(lower(hit.text), lower(:term)) > 0
+            ORDER BY hit.id DESC LIMIT 1
+        )
+        WHERE m.id IS NOT NULL OR instr(lower(c.title), lower(:term)) > 0
+        ORDER BY c.updatedAt DESC, c.id DESC LIMIT :limit OFFSET :offset
+    """)
+    suspend fun searchHistory(term: String, offset: Int, limit: Int): List<HistoryMatch>
+
+    // Message IDs are global, not contiguous within a conversation.
+    @Query("""
+        SELECT id FROM message WHERE conversationId = :conversationId AND id > :anchor
+        ORDER BY id LIMIT 1 OFFSET 24
+    """)
+    fun searchWindowEnd(conversationId: String, anchor: Long): Long?
 
     @Query("UPDATE conversation SET updatedAt = MAX(updatedAt, :ts) WHERE id = :id")
     fun touchConversation(id: String, ts: Long)

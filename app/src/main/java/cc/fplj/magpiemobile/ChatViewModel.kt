@@ -14,6 +14,7 @@ import cc.fplj.magpiemobile.core.StreamingChatSession
 import cc.fplj.magpiemobile.data.ChatRepository
 import cc.fplj.magpiemobile.data.ContextLimitException
 import cc.fplj.magpiemobile.data.ConversationSummary
+import cc.fplj.magpiemobile.data.HistoryMatch
 import cc.fplj.magpiemobile.data.StoredChatMessage
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
@@ -31,6 +32,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** A repeated selection of the same result is a fresh request to scroll to that message. */
+class ChatLocation(val messageId: Long)
+
 data class ChatUiState(
     val ready: Boolean = false,
     val busy: Boolean = true,
@@ -41,6 +45,7 @@ data class ChatUiState(
     val messages: List<StoredChatMessage> = emptyList(),
     val olderMessages: Boolean = false,
     val viewingOlderMessages: Boolean = false,
+    val location: ChatLocation? = null,
     val draft: String = "",
     val partial: String = "",
     val partialReasoning: String = "",
@@ -110,6 +115,20 @@ class ChatViewModel internal constructor(
         if (!mutable.value.sending && !mutable.value.busy) mutable.update { it.copy(draft = text.take(65536)) }
     }
 
+    /** Resolve against the currently visible page so stale clicks cannot copy another chat's text. */
+    internal fun reusePrompt(messageId: Long) {
+        mutable.update { current ->
+            if (!current.ready || current.busy || current.sending || current.contextBlocked ||
+                current.selected?.legacy != false) return@update current
+            val prompt = current.messages.firstOrNull { it.id == messageId && it.role == "user" }
+                ?.text?.takeIf { it.isNotBlank() } ?: return@update current
+            val separator = if (current.draft.isEmpty() || current.draft.endsWith('\n')) "" else "\n"
+            if (current.draft.length + separator.length + prompt.length > 65536) {
+                current.copy(notice = "加入后会超出草稿长度限制，已保留原草稿。")
+            } else current.copy(draft = current.draft + separator + prompt)
+        }
+    }
+
     fun refresh() {
         if (readRunning || mutable.value.sending || (repository != null && mutable.value.busy)) return
         readRunning = true
@@ -123,7 +142,7 @@ class ChatViewModel internal constructor(
                 val importText = report.warning ?: if (report.imported > 0)
                     "旧记录已归档：" + report.imported + " 条。源文件保留；旧记录不作为推理上下文。" else ""
                 mutable.update { it.copy(importNotice = importText) }
-                loadLatest(pendingCreatedConversationId.get() ?: mutable.value.selected?.id)
+                loadConversation(pendingCreatedConversationId.get() ?: mutable.value.selected?.id)
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) {
                 readFailed("会话数据库读取失败；已保留原始数据，未重建或覆盖数据库。请重试读取，当前禁止发送。")
@@ -133,6 +152,13 @@ class ChatViewModel internal constructor(
 
     fun newConversation() = changeSelection(null, create = true)
     fun selectConversation(id: String) = changeSelection(id)
+
+    // The dialog owns the query and cancels its read when closed or when the term changes.
+    internal suspend fun searchHistory(query: String, offset: Int): List<HistoryMatch> =
+        checkNotNull(repository).searchHistory(query, offset)
+
+    internal fun openHistoryMatch(match: HistoryMatch) =
+        changeSelection(match.conversation.id, anchor = match.messageId)
 
     fun renameConversation(id: String, title: String) {
         val snapshot = mutable.value
@@ -187,14 +213,14 @@ class ChatViewModel internal constructor(
                         if (current.selected?.id == id) current.copy(
                             ready = false, selected = null, messages = emptyList(),
                             conversations = remaining, olderMessages = false,
-                            viewingOlderMessages = false, draft = "", partial = "",
+                            viewingOlderMessages = false, location = null, draft = "", partial = "",
                             partialReasoning = "", notice = "", contextBlocked = false,
                         ) else current.copy(conversations = remaining)
                     }
                 }
                 if (snapshot.selected?.id == id) {
                     // Deleted selection falls back to the newest live conversation automatically.
-                    loadLatest(null)
+                    loadConversation(null)
                 } else {
                     // Unrelated deletion changes history only; preserve the current message page.
                     reloadConversationList(snapshot.conversations.size.coerceAtLeast(30))
@@ -234,7 +260,7 @@ class ChatViewModel internal constructor(
         }
     }
 
-    private fun changeSelection(id: String?, create: Boolean = false) {
+    private fun changeSelection(id: String?, create: Boolean = false, anchor: Long? = null) {
         val snapshot = mutable.value
         if (!snapshot.ready || snapshot.busy || snapshot.sending) return
         if (!create) pendingCreatedConversationId.set(null)
@@ -250,7 +276,7 @@ class ChatViewModel internal constructor(
                         mutable.update { it.copy(ready = false) }
                     }
                 } else id
-                loadLatest(target)
+                loadConversation(target, anchor)
                 mutable.update {
                     it.copy(draft = drafts[it.selected?.id].orEmpty(), partial = "",
                         partialReasoning = "", notice = "")
@@ -268,7 +294,7 @@ class ChatViewModel internal constructor(
         }
     }
 
-    private suspend fun loadLatest(selectedId: String?) {
+    private suspend fun loadConversation(selectedId: String?, anchor: Long? = null) {
         val loaded = withContext(dispatcher) {
             val repo = checkNotNull(repository)
             val list = repo.conversations(limit = 31)
@@ -279,7 +305,8 @@ class ChatViewModel internal constructor(
                     mutable.update { it.copy(ready = false) }
                     checkNotNull(repo.conversation(created))
                 }
-            val messages = repo.messages(selected.id, limit = 51)
+            val messages = if (anchor == null) repo.messages(selected.id, limit = 51)
+                else repo.messagesAround(selected.id, anchor)
             val blocked = if (selected.legacy) false else try { repo.context(selected.id).size >= 80 }
                 catch (_: ContextLimitException) { true }
             Triple(selected, messages, Pair(repo.conversations(limit = 31), blocked))
@@ -291,7 +318,8 @@ class ChatViewModel internal constructor(
         val recoveredReadNotice = failedReadNotice
         mutable.update { it.copy(
             ready = true, selected = loaded.first,
-            messages = loaded.second.takeLast(50), olderMessages = loaded.second.size > 50, viewingOlderMessages = false,
+            messages = loaded.second.takeLast(50), olderMessages = loaded.second.size > 50,
+            viewingOlderMessages = anchor != null, location = anchor?.let(::ChatLocation),
             conversations = loaded.third.first.take(30), moreConversations = loaded.third.first.size > 30,
             contextBlocked = loaded.third.second,
             draft = nextDraft,
@@ -312,7 +340,8 @@ class ChatViewModel internal constructor(
         viewModelScope.launch {
             try {
                 val page = withContext(dispatcher) { checkNotNull(repository).messages(id, before, 51) }
-                mutable.update { it.copy(messages = page.takeLast(50), olderMessages = page.size > 50, viewingOlderMessages = true) }
+                mutable.update { it.copy(messages = page.takeLast(50), olderMessages = page.size > 50,
+                    viewingOlderMessages = true, location = null) }
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { mutable.update { it.copy(notice = "更早消息读取失败；现有消息保留。") } }
             finally { mutable.update { it.copy(busy = false) } }
@@ -422,7 +451,7 @@ class ChatViewModel internal constructor(
                 }
                 // A disposed ViewModel needs no extra read; the blocking worker has already ended.
                 if (coroutineContext.isActive) {
-                    try { loadLatest(selected.id) }
+                    try { loadConversation(selected.id) }
                     catch (e: CancellationException) { throw e }
                     catch (_: Exception) { readFailed(mutable.value.notice + " 会话读取失败；保留原始数据，当前禁止发送。") }
                 }

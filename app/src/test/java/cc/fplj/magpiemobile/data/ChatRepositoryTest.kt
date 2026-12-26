@@ -7,6 +7,7 @@ import androidx.test.core.app.ApplicationProvider
 import cc.fplj.magpiemobile.core.ChatClient
 import cc.fplj.magpiemobile.core.SessionRecord
 import cc.fplj.magpiemobile.core.StreamingChatFailure
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -82,6 +83,40 @@ class ChatRepositoryTest {
     }
     private fun operationCount(): Int = database.openHelper.writableDatabase
         .query("SELECT COUNT(*) FROM operation").use { it.moveToFirst(); it.getInt(0) }
+
+    @Test fun historySearchMatchesLiteralTextAcrossPagesAndOnlyExposesBoundedPublicText() = runBlocking {
+        val id = io {
+            repository.initialize(absent)
+            val chat = repository.createConversation()
+            repository.renameConversation(chat, "标题专用")
+            val turns = repository.turnStore(chat)
+            val turn = turns.begin(record("user", "早期 40%_预算"))
+            turns.complete(turn, record("assistant", "前".repeat(120) + "最新 40%_预算" + "后".repeat(200),
+                reasoning = "只在推理内容中"))
+            repeat(35) { i ->
+                database.chatDao().insertConversation(ConversationEntity("page-$i", "Memo 40xx预算", Long.MAX_VALUE))
+            }
+            database.chatDao().insertConversation(ConversationEntity("old", "只读档案", 0, legacy = true))
+            database.chatDao().insertMessage(ChatMessageEntity(conversationId = "old", operationId = null,
+                role = "system", text = "仅系统消息", engine = "test", ts = 0))
+            chat
+        }
+        val result = repository.searchHistory(" 40%_预算 ").single()
+        assertEquals(id, result.conversation.id)
+        assertEquals(io { repository.messages(id).last().id }, result.messageId)
+        assertTrue(checkNotNull(result.excerpt).contains("最新 40%_预算"))
+        assertTrue(checkNotNull(result.excerpt).length <= 96)
+        assertNull(repository.searchHistory("标题专用").single().messageId)
+        assertTrue(repository.searchHistory("只在推理内容中").isEmpty())
+        assertTrue(repository.searchHistory("仅系统消息").isEmpty())
+        assertTrue(repository.searchHistory("    ").isEmpty())
+        assertTrue(repository.searchHistory("只读档案").single().conversation.legacy)
+        val first = repository.searchHistory("mEMO", limit = 30)
+        val tail = repository.searchHistory("memo", offset = 30)
+        assertEquals(30, first.size)
+        assertEquals(5, tail.size)
+        assertEquals(35, (first + tail).map { it.conversation.id }.distinct().size)
+    }
 
     @Test fun schemaContainsFourRequiredTables(): Unit = io {
         val tables = database.openHelper.writableDatabase.query("SELECT name FROM sqlite_master WHERE type = 'table'")

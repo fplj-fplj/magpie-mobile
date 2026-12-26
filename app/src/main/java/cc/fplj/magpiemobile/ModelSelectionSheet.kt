@@ -416,7 +416,7 @@ internal fun ModelSelectionField(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Row(
-            modifier = Modifier.padding(
+            modifier = Modifier.heightIn(min = UiSpacing.touch).padding(
                 horizontal = if (compact) 12.dp else 16.dp,
                 vertical = if (compact) 6.dp else 10.dp,
             ),
@@ -430,11 +430,7 @@ internal fun ModelSelectionField(
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        "模",
-                        style = if (compact) MaterialTheme.typography.labelLarge
-                        else MaterialTheme.typography.titleSmall,
-                    )
+                    AppIcon(AppSymbol.MODELS, Modifier.size(if (compact) 18.dp else UiSpacing.icon))
                 }
             }
             Column(Modifier.weight(1f)) {

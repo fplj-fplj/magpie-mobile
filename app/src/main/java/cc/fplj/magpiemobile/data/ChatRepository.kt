@@ -26,7 +26,7 @@ data class LegacyImportReport(val imported: Int = 0, val skipped: Int = 0, val w
 /** No free text, caller-supplied message or cause is accepted. */
 class ContextLimitException : IllegalStateException("Chat context limit exceeded")
 
-/** All methods are synchronous. App callers must use Dispatchers.IO. */
+/** Call synchronous methods on Dispatchers.IO. Search uses Room's cancellable suspend query. */
 class ChatRepository(val database: ChatDatabase) {
     private val dao = database.chatDao()
     private val initializationLock = Any()
@@ -61,6 +61,21 @@ class ChatRepository(val database: ChatDatabase) {
     fun conversations(offset: Int = 0, limit: Int = 30): List<ConversationSummary> {
         require(offset >= 0 && limit >= 0) { "Invalid pagination" }
         return dao.conversations(offset, limit).map { it.summary() }
+    }
+
+    suspend fun searchHistory(query: String, offset: Int = 0, limit: Int = 31): List<HistoryMatch> {
+        require(offset >= 0 && limit in 1..31) { "Invalid history page" }
+        val term = query.trim()
+        if (term.isEmpty()) return emptyList()
+        return dao.searchHistory(term, offset, limit)
+    }
+
+    /** Keep the matching message, its preceding context and up to 24 newer messages. */
+    fun messagesAround(conversationId: String, anchor: Long): List<StoredChatMessage> {
+        val beforeId = dao.searchWindowEnd(conversationId, anchor)
+        return messages(conversationId, beforeId, limit = 51).also { page ->
+            check(page.any { it.id == anchor }) { "History match no longer available" }
+        }
     }
 
     fun createConversation(): String = transaction {

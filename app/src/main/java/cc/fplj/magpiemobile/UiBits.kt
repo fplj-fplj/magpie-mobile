@@ -23,10 +23,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -43,6 +48,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.platform.AbstractComposeView
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.dialog
 import androidx.compose.ui.semantics.semantics
@@ -54,6 +61,8 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
@@ -134,6 +143,38 @@ internal fun EmptyState(title: String, description: String) {
             modifier = Modifier.widthIn(max = UiSpacing.proseWidth),
         )
     }
+}
+
+/** The caller owns the in-memory query. Clear and IME search work the same across lists. */
+@Composable
+internal fun ListSearchField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    hint: String,
+    modifier: Modifier = Modifier,
+) {
+    val focus = LocalFocusManager.current
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier.fillMaxWidth().semantics { contentDescription = hint },
+        singleLine = true,
+        placeholder = { Text(hint, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        leadingIcon = { AppIcon(AppSymbol.SEARCH) },
+        trailingIcon = if (value.isEmpty()) null else ({
+            IconButton(onClick = { onValueChange("") }) {
+                AppIcon(AppSymbol.CLOSE, description = "清除搜索")
+            }
+        }),
+        shape = MaterialTheme.shapes.medium,
+        colors = OutlinedTextFieldDefaults.colors(
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+        ),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+    )
 }
 
 @Composable
@@ -358,6 +399,14 @@ internal enum class AppSymbol(val path: String) {
     DEVICE("M7,2 L17,2 L17,22 L7,22 Z M10,18 L14,18"),
     MODELS("M12,2 L22,7 L12,12 L2,7 Z M2,12 L12,17 L22,12 M2,17 L12,22 L22,17"),
     SEARCH("M10.5,4 A6.5,6.5 0,1 1,10.5,17 A6.5,6.5 0,1 1,10.5,4 M15.5,15.5 L21,21"),
+    CLOSE("M6,6 L18,18 M6,18 L18,6"),
+    OPTIONS("M5,12 L5.3,12 M12,12 L12.3,12 M19,12 L19.3,12"),
+    EDIT("M4,16 L16,4 Q17,3 18,4 L20,6 Q21,7 20,8 L8,20 L3,21 Z M14,6 L18,10"),
+    DELETE("M3,6 L21,6 M9,6 L9,3 L15,3 L15,6 M6,6 L7,21 L17,21 L18,6 M10,10 L10,17 M14,10 L14,17"),
+    COPY("M9,8 L20,8 L20,21 L9,21 Z M5,16 L4,16 L4,3 L15,3 L15,4"),
+    CHECK("M4,12 L10,18 L20,6"),
+    HISTORY("M3,5 L3,10 L8,10 M3,10 A9,9 0,1 1,4,16 M12,7 L12,12 L15,14"),
+    REFRESH("M3,5 L3,10 L8,10 M21,19 L21,14 L16,14 M3,10 A9,9 0,0 1,20,8 M21,14 A9,9 0,0 1,4,16"),
     SEND("M12,20 L12,4 M5,11 L12,4 L19,11"),
     DOWN("M5,9 L12,16 L19,9"),
     UP("M5,15 L12,8 L19,15"),

@@ -12,6 +12,9 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -115,6 +118,61 @@ class ChatPanelInstrumentedTest {
             compose.onNodeWithText("历史会话（本机）").assertIsDisplayed()
             compose.onNodeWithText(PRIMARY_TITLE).assertIsDisplayed().performClick()
             awaitIdle(model)
+            assertEquals(PRIMARY_ID, model.state.value.selected?.id)
+        }
+    }
+
+    @Test fun localSearchOpensAnOlderMatchWithoutLosingTheDraftOrSending() {
+        withPanel(turns = 32, landscape = false) { model, _ ->
+            compose.runOnUiThread { model.editDraft("保留当前草稿") }
+            compose.onNodeWithTag("chat-history").performClick()
+            compose.onNodeWithTag("history-search").performTextReplacement("not-in-history")
+            compose.waitUntil(10_000) {
+                compose.onAllNodesWithText("没有匹配的会话", substring = true).fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithTag("history-search").performTextReplacement("QUESTION-0")
+            compose.waitUntil(10_000) {
+                compose.onAllNodesWithTag("history-row:$PRIMARY_ID").fetchSemanticsNodes().isNotEmpty()
+            }
+            screenshot("history-local-match.png")
+            compose.onNodeWithTag("history-row:$PRIMARY_ID").assertIsDisplayed().performClick()
+            awaitIdle(model)
+            compose.onNodeWithTag("history-located").assertIsDisplayed()
+            compose.onNodeWithText("question-0").assertIsDisplayed()
+            val id = checkNotNull(model.state.value.location).messageId
+            compose.onNode(hasContentDescription("追加到草稿") and hasAnyAncestor(hasTestTag("chat-message:$id")))
+                .performClick()
+            assertEquals("保留当前草稿\nquestion-0", model.state.value.draft)
+            screenshot("history-located-message.png")
+            compose.onNodeWithText("回最新消息").performClick()
+            awaitIdle(model)
+            assertFalse(model.state.value.viewingOlderMessages)
+            assertEquals("answer-31", model.state.value.messages.last().text)
+        }
+    }
+
+    @Test fun historyRenamesAndRequiresExplicitConfirmationBeforeDeletion() {
+        withPanel(otherConversation = true, landscape = false) { model, repository ->
+            compose.onNodeWithTag("chat-history").performClick()
+            compose.onNodeWithTag("history-options:$DELETE_ID").performClick()
+            compose.onNodeWithText("重命名").performClick()
+            compose.onNodeWithTag("history-title").performTextReplacement("   ")
+            compose.onNodeWithText("保存").assertIsNotEnabled()
+            compose.onNodeWithTag("history-title").performTextReplacement("周末计划")
+            compose.onNodeWithText("保存").performClick()
+            awaitIdle(model)
+            compose.onNodeWithText("周末计划").assertIsDisplayed()
+            screenshot("history-list.png")
+            compose.onNodeWithTag("history-options:$DELETE_ID").performClick()
+            compose.onNodeWithText("删除").performClick()
+            compose.onNodeWithTag("history-confirm-delete").assertIsDisplayed()
+            compose.onNodeWithText("取消").performClick()
+            assertEquals("周末计划", runBlocking(Dispatchers.IO) { repository.conversation(DELETE_ID)?.title })
+            compose.onNodeWithTag("history-options:$DELETE_ID").performClick()
+            compose.onNodeWithText("删除").performClick()
+            compose.onNodeWithTag("history-confirm-delete").performClick()
+            awaitIdle(model)
+            assertNull(runBlocking(Dispatchers.IO) { repository.conversation(DELETE_ID) })
             assertEquals(PRIMARY_ID, model.state.value.selected?.id)
         }
     }
