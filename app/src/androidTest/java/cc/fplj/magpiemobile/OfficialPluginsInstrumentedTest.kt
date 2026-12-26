@@ -1028,11 +1028,17 @@ class OfficialPluginsInstrumentedTest {
             assertTrue(device.takeScreenshot(File(artifacts, "chat-profile-default.png")))
             reveal(By.text("新建预设")).click()
             reveal(By.res("chat-profile-id")).text = profileId
+            await("profile id committed") { profiles.editor.value.id == profileId }
             reveal(By.res("chat-profile-name")).text = profileName
+            await("profile name and id retained") {
+                profiles.editor.value.let { it.name == profileName && it.id == profileId }
+            }
             reveal(By.res("chat-profile-prompt")).text = prompt
+            await("system prompt committed") { profiles.editor.value.prompt == prompt }
             reveal(By.res("chat-profile-temperature")).text = "abc"
             await("invalid profile temperature input committed") {
-                device.findObject(By.res("chat-profile-temperature"))?.text == "abc"
+                profiles.editor.value.let { it.id == profileId && it.name == profileName && it.prompt == prompt && it.temperature == "abc" } &&
+                    device.findObject(By.res("chat-profile-temperature"))?.text == "abc"
             }
             clickProfileSave()
             reveal(By.text(ChatProfileFormState.TEMPERATURE_ERROR))
@@ -1050,6 +1056,7 @@ class OfficialPluginsInstrumentedTest {
             }
             reveal(By.text("更多参数")).click()
             reveal(By.res("chat-profile-top-p")).text = "0"
+            await("top-p input committed") { profiles.editor.value.topP == "0" }
             reveal(By.res("chat-profile-max-tokens")).text = "17"
             await("advanced profile controls retain both values") {
                 profiles.editor.value.topP == "0" && profiles.editor.value.maxTokens == "17"

@@ -44,6 +44,13 @@ class ChatProfileViewModel internal constructor(
         draft.value = form
     }
 
+    /** Consecutive edit events can arrive before Compose has rendered the previous field. */
+    internal fun changeField(transform: (ChatProfileFormState) -> ChatProfileFormState) {
+        draft.update { current ->
+            if (current.editing) transform(current).copy(error = "") else current
+        }
+    }
+
     internal fun submitEditor() {
         val form = draft.value
         if (!form.editing || !form.canSubmit || !state.value.canWriteProfiles) return

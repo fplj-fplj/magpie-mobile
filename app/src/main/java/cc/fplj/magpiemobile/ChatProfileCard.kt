@@ -83,7 +83,7 @@ internal fun ChatProfileCard(
 
         if (form.editing) {
             ProfileEditor(
-                form, profileState.canWriteProfiles, onChange = viewModel::updateEditor,
+                form, profileState.canWriteProfiles, onChange = viewModel::changeField,
                 onSave = { focus.clearFocus(); viewModel.submitEditor() },
                 onCancel = {
                     focus.clearFocus()
@@ -152,7 +152,7 @@ internal fun ChatProfileCard(
 private fun ProfileEditor(
     form: ChatProfileFormState,
     writable: Boolean,
-    onChange: (ChatProfileFormState) -> Unit,
+    onChange: ((ChatProfileFormState) -> ChatProfileFormState) -> Unit,
     onSave: () -> Unit,
     onCancel: () -> Unit,
 ) {
@@ -160,12 +160,11 @@ private fun ProfileEditor(
     LaunchedEffect(form.error) {
         if (form.error == ChatProfileFormState.TOP_P_ERROR || form.error == ChatProfileFormState.TOKENS_ERROR) more = true
     }
-    fun changed(next: ChatProfileFormState) = onChange(next.copy(error = ""))
     Column(Modifier.profileField("form"), verticalArrangement = Arrangement.spacedBy(UiSpacing.small)) {
         OutlinedTextField(
             value = form.id,
             readOnly = form.original != null,
-            onValueChange = { if (form.original == null) changed(form.copy(id = it)) },
+            onValueChange = { text -> onChange { if (it.original == null) it.copy(id = text) else it } },
             label = { Text("预设标识") },
             placeholder = { Text("例如 code-helper") },
             supportingText = if (form.original == null) ({
@@ -175,18 +174,18 @@ private fun ProfileEditor(
             modifier = Modifier.fillMaxWidth().profileField("id"),
         )
         OutlinedTextField(
-            value = form.name, onValueChange = { changed(form.copy(name = it)) },
+            value = form.name, onValueChange = { text -> onChange { it.copy(name = text) } },
             label = { Text("预设名称") }, placeholder = { Text("例如 编程助手") },
             singleLine = true, modifier = Modifier.fillMaxWidth().profileField("name"),
         )
         OutlinedTextField(
-            value = form.prompt, onValueChange = { changed(form.copy(prompt = it)) },
+            value = form.prompt, onValueChange = { text -> onChange { it.copy(prompt = text) } },
             label = { Text("系统提示词") }, minLines = 2, maxLines = 4,
             modifier = Modifier.fillMaxWidth().profileField("prompt"),
         )
         val temperatureError = form.error == ChatProfileFormState.TEMPERATURE_ERROR
         OutlinedTextField(
-            value = form.temperature, onValueChange = { changed(form.copy(temperature = it)) },
+            value = form.temperature, onValueChange = { text -> onChange { it.copy(temperature = text) } },
             label = { Text("采样温度 · 0 到 2") }, singleLine = true,
             isError = temperatureError,
             supportingText = if (temperatureError) ({ Text(form.error) }) else null,
@@ -199,7 +198,7 @@ private fun ProfileEditor(
         if (more) {
             val probabilityError = form.error == ChatProfileFormState.TOP_P_ERROR
             OutlinedTextField(
-                value = form.topP, onValueChange = { changed(form.copy(topP = it)) },
+                value = form.topP, onValueChange = { text -> onChange { it.copy(topP = text) } },
                 label = { Text("Top-P · 0 到 1") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 isError = probabilityError,
@@ -208,7 +207,7 @@ private fun ProfileEditor(
             )
             val outputError = form.error == ChatProfileFormState.TOKENS_ERROR
             OutlinedTextField(
-                value = form.maxTokens, onValueChange = { changed(form.copy(maxTokens = it)) },
+                value = form.maxTokens, onValueChange = { text -> onChange { it.copy(maxTokens = text) } },
                 label = { Text("最大输出 Token") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 isError = outputError,

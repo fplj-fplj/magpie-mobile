@@ -30,6 +30,27 @@ class ChatProfileViewModelTest {
 
     private fun vm() = ChatProfileViewModel(app, ChatProfileStore(file))
 
+    @Test fun successiveFieldsMergeIntoTheLatestDraftAndLateEventsCannotReopenIt() {
+        val viewModel = vm()
+        viewModel.updateEditor(ChatProfileFormState(editing = true))
+        viewModel.changeField { it.copy(id = "assistant") }
+        viewModel.changeField { it.copy(name = "Assistant") }
+        viewModel.changeField { it.copy(prompt = "notes") }
+        viewModel.changeField { it.copy(temperature = "0") }
+        viewModel.changeField { it.copy(topP = "0") }
+        viewModel.changeField { it.copy(maxTokens = "17") }
+        viewModel.submitEditor()
+        viewModel.changeField { it.copy(name = "late") }
+        assertEquals(ChatProfileFormState(), viewModel.editor.value)
+        val saved = viewModel.state.value.activeProfile
+        assertEquals("assistant", saved.id)
+        assertEquals("Assistant", saved.name)
+        assertEquals("notes", saved.systemPrompt)
+        assertEquals(0.0, saved.temperature, 0.0)
+        assertEquals(0.0, saved.topP, 0.0)
+        assertEquals(17, saved.maxTokens)
+    }
+
     @Test
     fun defaultProfileIsInitiallySelected() {
         val vm = vm()
