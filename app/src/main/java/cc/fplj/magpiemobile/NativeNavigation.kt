@@ -238,7 +238,11 @@ fun Dashboard(
                         }
                     }
                     if (chat.sending) Text(
-                        "正在回复 · 可切换页面",
+                        when (chat.reply?.phase) {
+                            ChatReplyPhase.STOPPING -> "正在停止接收"
+                            ChatReplyPhase.FINISHING -> "正在结束本轮"
+                            else -> "正在回复 · 可切换页面"
+                        },
                         Modifier.padding(horizontal = UiSpacing.medium, vertical = UiSpacing.tiny),
                         style = MaterialTheme.typography.bodySmall,
                     )

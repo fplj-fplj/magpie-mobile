@@ -1,6 +1,5 @@
 package cc.fplj.magpiemobile
 
-import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
@@ -28,6 +27,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
@@ -44,6 +45,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -54,20 +56,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cc.fplj.magpiemobile.data.StoredChatMessage
 import cc.fplj.magpiemobile.theme.UiSpacing
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalComposeUiApi::class)
@@ -275,7 +275,11 @@ fun ChatPanel(
                 )
             }
             if (state.notice.isNotBlank()) {
-                Text(state.notice, style = MaterialTheme.typography.bodySmall)
+                Text(
+                    state.notice,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
             }
 
             Surface(
@@ -305,23 +309,14 @@ fun ChatPanel(
                             disabledBorderColor = MaterialTheme.colorScheme.surfaceContainerLowest,
                         ),
                     )
-                    Button(
-                        enabled = idle && canConnect && catalogSession != null && !providerBusy &&
+                    ChatComposerAction(
+                        reply = state.reply,
+                        canSend = idle && canConnect && catalogSession != null && !providerBusy &&
                             state.selected?.legacy == false && !state.contextBlocked &&
                             state.draft.isNotBlank() && selectedModel in modelIds,
-                        modifier = Modifier
-                            .size(UiSpacing.touch)
-                            .testTag("chat-send")
-                            .semantics { testTagsAsResourceId = true },
-                        contentPadding = PaddingValues(0.dp),
-                        shape = MaterialTheme.shapes.medium,
-                        onClick = { onSend(selectedModel, catalogSession) },
-                    ) {
-                        AppIcon(
-                            AppSymbol.SEND,
-                            description = if (state.sending) "正在等待模型回复" else "发送消息",
-                        )
-                    }
+                        onSend = { onSend(selectedModel, catalogSession) },
+                        onStop = viewModel::stopReply,
+                    )
                 }
             }
         }
@@ -347,6 +342,51 @@ fun ChatPanel(
         viewModel = viewModel,
         visible = historyOpen,
     )
+}
+
+@Composable
+internal fun ChatComposerAction(
+    reply: ChatReplyStatus?,
+    canSend: Boolean,
+    onSend: () -> Unit,
+    onStop: (Long) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val phase = reply?.phase
+    val busy = phase == ChatReplyPhase.STOPPING || phase == ChatReplyPhase.FINISHING
+    val description = when (phase) {
+        ChatReplyPhase.RECEIVING -> "停止接收回复"
+        ChatReplyPhase.STOPPING -> "正在停止接收"
+        ChatReplyPhase.FINISHING -> "正在结束本轮"
+        null -> "发送消息"
+    }
+    // Do not carry a touch that began on Stop into Send when the reply completes.
+    key(reply?.id) {
+        Button(
+            enabled = if (reply == null) canSend else !busy,
+            modifier = Modifier
+                .size(UiSpacing.touch)
+                .testTag(if (reply == null) "chat-send" else "chat-stop-reply")
+                .semantics { testTagsAsResourceId = true },
+            contentPadding = PaddingValues(0.dp),
+            shape = MaterialTheme.shapes.medium,
+            colors = if (reply == null) ButtonDefaults.buttonColors() else ButtonDefaults.buttonColors(
+                containerColor = colors.errorContainer,
+                contentColor = colors.onErrorContainer,
+            ),
+            onClick = { if (reply == null) onSend() else onStop(reply.id) },
+        ) {
+            if (busy) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(UiSpacing.medium).semantics { contentDescription = description },
+                    color = colors.primary,
+                    strokeWidth = 2.dp,
+                )
+            } else {
+                AppIcon(if (reply == null) AppSymbol.SEND else AppSymbol.STOP, description = description)
+            }
+        }
+    }
 }
 
 @Composable
@@ -447,6 +487,7 @@ internal fun ChatMessageTimeline(
                         reasoning = state.partialReasoning,
                         answer = state.partial,
                         sending = state.sending,
+                        phase = state.reply?.phase,
                     )
                 }
             }
@@ -674,6 +715,8 @@ private fun AssistantBubble(
     stateKey: String,
     footer: String,
     streaming: Boolean = false,
+    preview: Boolean = false,
+    format: Boolean = true,
 ) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
         Column(
@@ -689,20 +732,16 @@ private fun AssistantBubble(
                 modifier = Modifier.padding(vertical = UiSpacing.tiny),
                 verticalArrangement = Arrangement.spacedBy(UiSpacing.small),
             ) {
-                Text(
-                    if (streaming) "Magpie · 正在回答" else "Magpie",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
+                AssistantReplyReader(
+                    title = when {
+                        streaming -> "Magpie · 正在回答"
+                        preview -> "Magpie · 回复预览"
+                        else -> "Magpie"
+                    },
+                    source = text,
+                    format = format,
+                    streaming = streaming,
                 )
-                SelectionContainer {
-                    Text(
-                        text.ifBlank { "（空回复）" },
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.semantics {
-                            if (streaming) liveRegion = LiveRegionMode.Polite
-                        },
-                    )
-                }
                 if (footer.isNotBlank()) {
                     MessageFooter(footer, text)
                 }
@@ -713,12 +752,6 @@ private fun AssistantBubble(
 
 @Composable
 private fun MessageFooter(footer: String, text: String, onReuse: (() -> Unit)? = null) {
-    val clipboard = rememberSensitiveClipboardManager()
-    val context = LocalContext.current
-    var copied by remember(text) { mutableStateOf(false) }
-    LaunchedEffect(copied) {
-        if (copied) { delay(1600); copied = false }
-    }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(footer, style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
         if (onReuse != null) {
@@ -726,19 +759,7 @@ private fun MessageFooter(footer: String, text: String, onReuse: (() -> Unit)? =
                 AppIcon(AppSymbol.EDIT, description = "追加到草稿")
             }
         }
-        IconButton(enabled = text.isNotEmpty(), onClick = {
-            try {
-                clipboard.setText(AnnotatedString(text))
-                copied = true
-            } catch (_: Exception) {
-                Toast.makeText(context, "无法复制整条消息，请长按选择文字。", Toast.LENGTH_SHORT).show()
-            }
-        }) {
-            AppIcon(
-                if (copied) AppSymbol.CHECK else AppSymbol.COPY,
-                description = if (copied) "已复制正文" else "复制正文",
-            )
-        }
+        ChatCopyButton(text, "复制正文", "已复制正文", Modifier.testTag("chat-copy-message"))
     }
 }
 
@@ -779,7 +800,9 @@ private fun LiveAssistantTurn(
     reasoning: String,
     answer: String,
     sending: Boolean,
+    phase: ChatReplyPhase?,
 ) {
+    val receiving = sending && (phase == null || phase == ChatReplyPhase.RECEIVING)
     Column(verticalArrangement = Arrangement.spacedBy(UiSpacing.card)) {
         if (!userText.isNullOrBlank()) {
             UserBubble(text = userText, footer = "刚刚发送")
@@ -787,7 +810,7 @@ private fun LiveAssistantTurn(
         if (reasoning.isNotBlank()) {
             ReasoningCard(
                 reasoning = reasoning,
-                streaming = sending && answer.isBlank(),
+                streaming = receiving && answer.isBlank(),
                 stateKey = "live-reasoning",
             )
         }
@@ -796,8 +819,10 @@ private fun LiveAssistantTurn(
                 text = answer,
                 reasoning = "",
                 stateKey = "live-answer",
-                footer = "",
-                streaming = sending,
+                footer = if (sending) "" else "未保存 · 可复制正文",
+                streaming = receiving,
+                preview = !receiving,
+                format = !sending,
             )
         } else if (sending && reasoning.isBlank()) {
             Row(
@@ -811,7 +836,11 @@ private fun LiveAssistantTurn(
                     color = MaterialTheme.colorScheme.primary,
                 ) {}
                 Text(
-                    "等待首个响应…",
+                    when (phase) {
+                        ChatReplyPhase.STOPPING -> "正在停止接收…"
+                        ChatReplyPhase.FINISHING -> "正在结束本轮…"
+                        else -> "等待首个响应…"
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },

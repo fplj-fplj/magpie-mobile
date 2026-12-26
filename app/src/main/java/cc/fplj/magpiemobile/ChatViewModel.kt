@@ -18,6 +18,7 @@ import cc.fplj.magpiemobile.data.HistoryMatch
 import cc.fplj.magpiemobile.data.StoredChatMessage
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -34,6 +35,10 @@ import kotlinx.coroutines.withContext
 
 /** A repeated selection of the same result is a fresh request to scroll to that message. */
 class ChatLocation(val messageId: Long)
+
+enum class ChatReplyPhase { RECEIVING, STOPPING, FINISHING }
+
+data class ChatReplyStatus(val id: Long, val phase: ChatReplyPhase)
 
 data class ChatUiState(
     val ready: Boolean = false,
@@ -52,6 +57,7 @@ data class ChatUiState(
     val notice: String = "",
     val importNotice: String = "",
     val contextBlocked: Boolean = false,
+    val reply: ChatReplyStatus? = null,
 )
 
 /** Once begin commits, cancellation must close that identity even before core receives it. */
@@ -60,6 +66,7 @@ internal fun cancellableTurnStore(
     context: kotlin.coroutines.CoroutineContext,
     ensureCurrent: () -> Unit = {},
     onCommitted: () -> Unit = {},
+    beforeComplete: () -> Unit = {},
 ): ChatTurnStore = object : ChatTurnStore by base {
     private fun guard() {
         context.ensureActive()
@@ -87,6 +94,8 @@ internal fun cancellableTurnStore(
     override fun complete(turnId: String, assistant: cc.fplj.magpiemobile.core.SessionRecord) {
         // Before entry cancellation prevents the transaction; once committed Room is authoritative.
         guard()
+        beforeComplete()
+        guard()
         base.complete(turnId, assistant)
         onCommitted()
     }
@@ -108,6 +117,9 @@ class ChatViewModel internal constructor(
     private val drafts = mutableMapOf<String, String>() // No Bundle, Intent, log or disk draft copies.
     private val pendingCreatedConversationId = AtomicReference<String?>(null)
     private var failedReadNotice: String? = null
+    private data class ActiveReply(val id: Long, val lease: GatewayRequestLease)
+    private val nextReplyId = AtomicLong()
+    private val activeReply = AtomicReference<ActiveReply?>(null)
 
     init { refresh() }
 
@@ -368,6 +380,23 @@ class ChatViewModel internal constructor(
         }
     }
 
+    /** A callback from a previous reply cannot stop the current request. */
+    internal fun stopReply(id: Long) {
+        val active = activeReply.get()?.takeIf { it.id == id } ?: return
+        if (!advanceReply(id, ChatReplyPhase.STOPPING)) return
+        // Leave the worker alive to finalize the turn and reload Room.
+        active.lease.control.cancel()
+    }
+
+    private fun advanceReply(id: Long, phase: ChatReplyPhase): Boolean {
+        while (true) {
+            val current = mutable.value
+            val reply = current.reply ?: return false
+            if (reply.id != id || reply.phase != ChatReplyPhase.RECEIVING) return false
+            if (mutable.compareAndSet(current, current.copy(reply = reply.copy(phase = phase)))) return true
+        }
+    }
+
     fun send(
         model: String,
         expectedSession: ProviderSessionKey?,
@@ -384,13 +413,21 @@ class ChatViewModel internal constructor(
         }
         val committed = AtomicBoolean()
         val released = AtomicBoolean()
-        mutable.update { it.copy(sending = true, partial = "", partialReasoning = "", notice = "") }
+        val active = ActiveReply(nextReplyId.incrementAndGet(), lease)
+        val receiving = ChatReplyStatus(active.id, ChatReplyPhase.RECEIVING)
+        val stopping = receiving.copy(phase = ChatReplyPhase.STOPPING)
+        val stopNotice = "已停止接收。草稿已保留，未自动重发。上游可能已处理或计费。"
+        fun explicitlyStopped() = mutable.value.reply == stopping
+        fun beginFinishing() = advanceReply(active.id, ChatReplyPhase.FINISHING)
+        activeReply.set(active)
+        mutable.update { it.copy(sending = true, reply = receiving, partial = "", partialReasoning = "", notice = "") }
         val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
             try {
                 withContext(dispatcher) {
                     val sendContext = coroutineContext
                     fun ensureCurrent() {
                         sendContext.ensureActive()
+                        if (explicitlyStopped()) throw CancellationException("Reply stopped by user")
                         lease.ensureCurrent()
                         sendContext.ensureActive()
                     }
@@ -400,8 +437,15 @@ class ChatViewModel internal constructor(
                     ensureCurrent()
                     val systemChars = requestOptions.systemPrompt.takeIf { it.isNotBlank() }?.length ?: 0
                     if (context.size >= 80 || context.sumOf { it.content.length.toLong() } + snapshot.draft.length + systemChars > 65536) throw ContextLimitException()
-                    val guardedTurns = cancellableTurnStore(turnStore(repo, selected.id), sendContext,
-                        ensureCurrent = lease::ensureCurrent, onCommitted = { committed.set(true) })
+                    val guardedTurns = cancellableTurnStore(
+                        turnStore(repo, selected.id), sendContext,
+                        ensureCurrent = ::ensureCurrent,
+                        onCommitted = { committed.set(true) },
+                        beforeComplete = {
+                            // The stop button and entry into the successful save share one boundary.
+                            if (!beginFinishing()) throw CancellationException("Reply stopped by user")
+                        },
+                    )
                     val requestControl = lease.control
                     val session = StreamingChatSession(
                         StreamingChatClient(lease.config, requestControl = requestControl),
@@ -415,23 +459,30 @@ class ChatViewModel internal constructor(
                         onReasoning = { delta ->
                             ensureCurrent()
                             mutable.update {
-                                it.copy(partialReasoning = (it.partialReasoning + delta).take(65536))
+                                if (it.reply == receiving) {
+                                    it.copy(partialReasoning = (it.partialReasoning + delta).take(65536))
+                                } else it
                             }
                         },
                         onDelta = { delta ->
                             ensureCurrent()
                             // Direct atomic update; no unlimited channel or delayed Activity callback.
-                            mutable.update { it.copy(partial = (it.partial + delta).take(65536)) }
+                            mutable.update {
+                                if (it.reply == receiving) it.copy(partial = (it.partial + delta).take(65536)) else it
+                            }
                         },
                     ) }
                     // No post-lease guard: a successful Room commit is the result of this turn.
                 }
             } catch (e: CancellationException) {
+                beginFinishing()
                 if (!committed.get()) mutable.update {
-                    it.copy(notice = "连接已变化；草稿已保留，未自动重发。上游可能已处理，手动发送可能再次消耗额度。")
+                    it.copy(notice = if (explicitlyStopped()) stopNotice else
+                        "连接已变化；草稿已保留，未自动重发。上游可能已处理，手动发送可能再次消耗额度。")
                 }
                 if (!coroutineContext.isActive) throw e
             } catch (e: Exception) {
+                beginFinishing()
                 val status = when (e) {
                     is ContextLimitException -> "上下文达到本机安全上限，请新建会话"
                     is ChatException -> "HTTP " + e.httpCode
@@ -442,7 +493,8 @@ class ChatViewModel internal constructor(
                     }
                     else -> "请求或本地保存未能完成"
                 }
-                mutable.update { it.copy(notice = "发送未完成（" + status + "）；草稿已保留，未自动重发。上游可能已处理，手动发送可能再次消耗额度。") }
+                mutable.update { it.copy(notice = if (explicitlyStopped()) stopNotice else
+                    "发送未完成（" + status + "）；草稿已保留，未自动重发。上游可能已处理，手动发送可能再次消耗额度。") }
             } finally {
                 // withContext may throw on its return dispatch even after the transaction committed.
                 if (committed.get()) {
@@ -464,7 +516,8 @@ class ChatViewModel internal constructor(
                 lease.close()
             }
             // Completion waits for the actual worker and Room cleanup, not just a new READY event.
-            mutable.update { it.copy(sending = false) }
+            activeReply.compareAndSet(active, null)
+            mutable.update { if (it.reply?.id == active.id) it.copy(sending = false, reply = null) else it }
         }
         job.start()
     }

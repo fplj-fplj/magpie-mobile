@@ -1577,6 +1577,112 @@ class ChatViewModelTest {
         }
     }
 
+    @Test fun stopBeforeWorkerStartsKeepsDraftWithoutRoomOrHttp() {
+        Probe().use { probe ->
+            val source = LeaseSource(probe.config)
+            val io = GatedDispatcher()
+            val vm = vm(dispatcher = io, acquire = source::acquire)
+            val conversation = checkNotNull(vm.state.value.selected).id
+            vm.editDraft("先停止，再修改这份草稿")
+            io.hold = true
+            try {
+                vm.send("provider/model", SESSION_A)
+                assertEquals(1, io.queued)
+                val reply = checkNotNull(vm.state.value.reply)
+                assertEquals(ChatReplyPhase.RECEIVING, reply.phase)
+                vm.stopReply(reply.id)
+                assertEquals(ChatReplyPhase.STOPPING, vm.state.value.reply?.phase)
+                assertTrue(vm.state.value.sending)
+                vm.stopReply(reply.id)
+                vm.send("provider/model", SESSION_A)
+                assertEquals(1, source.captures.get())
+            } finally { io.release() }
+            val stopped = settled(vm)
+            assertNull(stopped.reply)
+            assertEquals("先停止，再修改这份草稿", stopped.draft)
+            assertTrue(stopped.notice.contains("已停止接收"))
+            assertEquals(0, probe.requests.get())
+            assertEquals(1, source.closes.get())
+            assertTrue(runBlocking(Dispatchers.IO) { repo.messages(conversation) }.isEmpty())
+        }
+    }
+
+    @Test fun stoppingAStreamPreservesItsPreviewWithoutReplayingOrStoppingTheNextReply() {
+        Probe(reasoning = "synthetic partial reasoning", pauseAfterPreview = true).use { first ->
+            Probe().use { next ->
+                val firstSource = LeaseSource(first.config)
+                val nextSource = LeaseSource(next.config)
+                val endpoint = AtomicReference(firstSource)
+                val finalizing = CountDownLatch(1)
+                val allowFinalize = CountDownLatch(1)
+                val vm = vm(
+                    acquire = { endpoint.get().acquire(it) },
+                    turnStore = { repository, id ->
+                        val actual = repository.turnStore(id)
+                        object : ChatTurnStore by actual {
+                            override fun fail(turnId: String, failure: SessionRecord) {
+                                finalizing.countDown()
+                                check(allowFinalize.await(10, TimeUnit.SECONDS))
+                                actual.fail(turnId, failure)
+                            }
+                        }
+                    },
+                )
+                val conversation = checkNotNull(vm.state.value.selected).id
+                vm.editDraft("保留这份草稿")
+                vm.send("provider/model", SESSION_A)
+                val oldReply = checkNotNull(vm.state.value.reply)
+                assertTrue(first.started.await(5, TimeUnit.SECONDS))
+                first.release.countDown()
+                runBlocking { withTimeout(5000) {
+                    vm.state.first { it.partial == "answer" && it.partialReasoning == "synthetic partial reasoning" }
+                } }
+                try {
+                    vm.stopReply(oldReply.id)
+                    assertTrue("Stop must close the blocking HTTP read", first.peerClosed.await(5, TimeUnit.SECONDS))
+                    assertTrue(finalizing.await(5, TimeUnit.SECONDS))
+                    assertEquals(ChatReplyPhase.STOPPING, vm.state.value.reply?.phase)
+                    assertTrue(vm.state.value.sending)
+                    vm.send("provider/model", SESSION_A)
+                    assertEquals(1, firstSource.captures.get())
+                } finally { allowFinalize.countDown() }
+                val stopped = settled(vm)
+                assertNull(stopped.reply)
+                assertEquals("保留这份草稿", stopped.draft)
+                assertEquals("answer", stopped.partial)
+                assertEquals("synthetic partial reasoning", stopped.partialReasoning)
+                assertTrue(stopped.notice.contains("已停止接收"))
+                assertTrue(stopped.notice.contains("可能已处理或计费"))
+                runBlocking(Dispatchers.IO) {
+                    assertNull(db.chatDao().runningOperation(conversation))
+                    val messages = repo.messages(conversation)
+                    assertEquals(listOf("user", "error"), messages.map { it.role })
+                    assertTrue(messages.all { it.state == "FAILED" && it.reasoning.isEmpty() })
+                    assertTrue(repo.context(conversation).isEmpty())
+                }
+                vm.refresh(); settled(vm)
+                assertEquals(1, first.requests.get())
+                assertEquals(1, firstSource.closes.get())
+
+                endpoint.set(nextSource)
+                vm.editDraft("只有这条进入下一次请求")
+                vm.send("provider/model", SESSION_A)
+                assertTrue(next.started.await(5, TimeUnit.SECONDS))
+                val nextReply = checkNotNull(vm.state.value.reply)
+                assertNotEquals(oldReply.id, nextReply.id)
+                vm.stopReply(oldReply.id)
+                assertEquals(nextReply, vm.state.value.reply)
+                next.release.countDown()
+                val saved = settled(vm)
+                assertNull(saved.reply)
+                assertEquals("本轮已保存。", saved.notice)
+                assertEquals("", saved.draft)
+                assertEquals(listOf("只有这条进入下一次请求"), requestMessages(requestBody(next, 0)).map { it.content })
+                assertEquals(1, next.requests.get())
+            }
+        }
+    }
+
     @Test fun permittedFallbackUsesOriginalLeaseAndInvalidationClosesItsSilentSocket() {
         for (replacement in listOf(SESSION_A_NEXT, SESSION_B)) {
             for (sendHeaders in listOf(false, true)) {
@@ -1675,6 +1781,10 @@ class ChatViewModelTest {
                 assertTrue(probe.started.await(5, TimeUnit.SECONDS))
                 probe.release.countDown()
                 assertTrue(enteredComplete.await(5, TimeUnit.SECONDS))
+                val completing = checkNotNull(vm.state.value.reply)
+                assertEquals(ChatReplyPhase.FINISHING, completing.phase)
+                vm.stopReply(completing.id)
+                assertEquals(completing, vm.state.value.reply)
                 if (!cancelSendJob) source.change(SESSION_A_NEXT)
                 // Invalidating or cancelling cannot enable another send before this worker exits.
                 assertTrue(vm.state.value.sending)

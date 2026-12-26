@@ -409,6 +409,7 @@ internal enum class AppSymbol(val path: String) {
     HISTORY("M3,5 L3,10 L8,10 M3,10 A9,9 0,1 1,4,16 M12,7 L12,12 L15,14"),
     REFRESH("M3,5 L3,10 L8,10 M21,19 L21,14 L16,14 M3,10 A9,9 0,0 1,20,8 M21,14 A9,9 0,0 1,4,16"),
     SEND("M12,20 L12,4 M5,11 L12,4 L19,11"),
+    STOP("M7,7 L17,7 L17,17 L7,17 Z"),
     DOWN("M5,9 L12,16 L19,9"),
     UP("M5,15 L12,8 L19,15"),
 }

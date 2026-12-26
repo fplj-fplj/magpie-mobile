@@ -1,13 +1,18 @@
 package cc.fplj.magpiemobile
 
 import android.app.Application
+import android.content.ClipDescription
+import android.content.ClipboardManager
 import android.content.res.Configuration
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -23,6 +28,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.unit.dp
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.ViewModel
@@ -34,14 +42,23 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
+import cc.fplj.magpiemobile.core.GatewayConfig
 import cc.fplj.magpiemobile.core.SessionRecord
 import cc.fplj.magpiemobile.data.ChatDatabase
 import cc.fplj.magpiemobile.data.ChatRepository
 import cc.fplj.magpiemobile.data.ConversationEntity
 import cc.fplj.magpiemobile.theme.MagpieTheme
 import java.io.File
+import java.io.IOException
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.net.SocketException
+import java.time.Duration
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -292,6 +309,89 @@ class ChatPanelInstrumentedTest {
         }
     }
 
+    @Test fun stopButtonCancelsARealStreamAndRestoresTheDraftInLandscape() {
+        ReplyPeer().use { peer ->
+            withPanel(gateway = peer.config) { model, repository ->
+                val draft = "保留这段可编辑的草稿"
+                compose.runOnUiThread { model.editDraft(draft) }
+                compose.onNodeWithTag("chat-send").assertIsDisplayed().assertIsEnabled().performClick()
+                compose.waitUntil(10_000) { model.state.value.partial == "已收到的片段" }
+                val stop = compose.onNodeWithTag("chat-stop-reply").assertIsDisplayed().assertIsEnabled()
+                compose.onNodeWithTag("chat-send").assertDoesNotExist()
+                compose.onNodeWithTag("chat-draft").assertIsNotEnabled()
+                screenshot("chat-stop-while-receiving-landscape.png")
+                stop.performClick()
+                awaitIdle(model)
+                compose.waitUntil(5_000) { peer.clientClosed.get() }
+                compose.onNodeWithTag("chat-stop-reply").assertDoesNotExist()
+                compose.onNodeWithTag("chat-draft").assertIsDisplayed().assertIsEnabled()
+                compose.onNodeWithTag("chat-send").assertIsDisplayed().assertIsEnabled()
+                assertEquals(draft, model.state.value.draft)
+                assertEquals("已收到的片段", model.state.value.partial)
+                assertTrue(model.state.value.notice.startsWith("已停止接收"))
+                assertTrue(runBlocking(Dispatchers.IO) { repository.context(PRIMARY_ID).isEmpty() })
+                assertEquals(1, peer.requests.get())
+            }
+        }
+    }
+
+    @Test fun replyReaderShowsTableAndCodeCopiesExactContentAndCanReturnToSource() {
+        awaitFixtureWindowFocus()
+        val source = """
+            ## 核对下载目录
+
+            先检查 **文件**，再记录结果。
+
+            ~~~ sh
+            printf '%s\n' "${'$'}HOME"
+            ~~~
+
+            | 环境 | 操作 | 预期输出 | 备注 |
+            | --- | --- | --- | --- |
+            | 本机 | 检查 | 文件列表 | 只读 |
+        """.trimIndent()
+        val dark = mutableStateOf(false)
+        val render = mutableStateOf(false)
+        compose.setContent {
+            MagpieTheme(darkTheme = dark.value) {
+                Surface(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp)) {
+                    AssistantReplyReader("Magpie", source, format = render.value, streaming = !render.value)
+                }
+            }
+        }
+        compose.onNodeWithText(source).assertIsDisplayed()
+        compose.onNodeWithTag("chat-reply-view").assertDoesNotExist()
+        compose.runOnUiThread { render.value = true }
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("chat-reply-view").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("核对下载目录").assertIsDisplayed()
+        compose.onNodeWithTag("chat-reply-code").assertIsDisplayed()
+        compose.onNodeWithTag("chat-reply-table").assertIsDisplayed()
+        screenshot("chat-markdown-reader-light.png")
+        val horizontal = compose.onNodeWithTag("chat-reply-table-scroll", useUnmergedTree = true)
+        val scroll = horizontal.fetchSemanticsNode().config[SemanticsProperties.HorizontalScrollAxisRange]
+        assertTrue(scroll.maxValue() > 0f)
+        horizontal.performTouchInput { swipeLeft() }
+        compose.waitForIdle()
+        assertTrue(scroll.value() > 0f)
+        val clipboard = checkNotNull(compose.activity.getSystemService(ClipboardManager::class.java))
+        compose.onNodeWithTag("chat-copy-code").assertIsDisplayed().performClick()
+        compose.runOnUiThread {
+            val clip = checkNotNull(clipboard.primaryClip)
+            assertEquals("printf '%s\\n' \"\$HOME\"\n", clip.getItemAt(0).text.toString())
+            assertTrue(clip.description.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) == true)
+            clipboard.clearPrimaryClip()
+        }
+        compose.onNodeWithTag("chat-reply-view").performClick()
+        compose.onNodeWithText(source).assertIsDisplayed()
+        compose.onNodeWithTag("chat-copy-code").assertDoesNotExist()
+        compose.onNodeWithTag("chat-reply-view").performClick()
+        compose.onNodeWithText("核对下载目录").assertIsDisplayed()
+        compose.runOnUiThread { dark.value = true }
+        screenshot("chat-markdown-reader-dark.png")
+    }
+
     private fun withPanel(
         turns: Int = 0,
         failedTurns: Int = 0,
@@ -299,6 +399,7 @@ class ChatPanelInstrumentedTest {
         landscape: Boolean = true,
         onOpenGateway: () -> Unit = {},
         onOpenProviders: () -> Unit = {},
+        gateway: GatewayConfig? = null,
         block: (ChatViewModel, ChatRepository) -> Unit,
     ) {
         dismissEmulatorLauncherAnr()
@@ -337,6 +438,12 @@ class ChatPanelInstrumentedTest {
         }
         val viewModelStore = ViewModelStore()
         val captures = AtomicInteger()
+        val leases = GatewayRequestLeases()
+        val session = gateway?.let { ProviderSessionKey(1, 1) }
+        val modelId = "test/model"
+        val groups = if (gateway == null) emptyList() else listOf(
+            ModelPickerGroup("test", "测试网关", listOf(ModelPickerEntry(modelId, "模型连接测试"))),
+        )
         lateinit var model: ChatViewModel
         compose.runOnUiThread {
             val factory = object : ViewModelProvider.Factory {
@@ -344,7 +451,8 @@ class ChatPanelInstrumentedTest {
                 override fun <T : ViewModel> create(modelClass: Class<T>): T = ChatViewModel(
                     application, { repository }, acquire = {
                         captures.incrementAndGet()
-                        throw CancellationException("Offline chat panel fixture")
+                        if (gateway == null || session != it) throw CancellationException("No fixture gateway is connected")
+                        leases.acquire(gateway) { true }
                     },
                 ) as T
             }
@@ -358,12 +466,15 @@ class ChatPanelInstrumentedTest {
                     Surface(Modifier.fillMaxSize().imePadding()) {
                         if (visible.value) ChatPanel(
                             viewModel = model,
-                            modelGroups = emptyList(),
-                            selectedModel = "",
+                            modelGroups = groups,
+                            selectedModel = if (gateway == null) "" else modelId,
                             onSelectModel = { error("No model in offline history fixture") },
-                            onSend = { _, _ -> error("Local history must not send a model request") },
-                            canConnect = false,
-                            catalogSession = null,
+                            onSend = { selected, expected ->
+                                checkNotNull(gateway) { "Local history must not send a model request" }
+                                model.send(selected, expected)
+                            },
+                            canConnect = gateway != null,
+                            catalogSession = session,
                             providerBusy = false,
                             onOpenGateway = onOpenGateway,
                             onOpenProviders = onOpenProviders,
@@ -375,7 +486,7 @@ class ChatPanelInstrumentedTest {
             assertTrue(model.state.value.ready)
             assertEquals(PRIMARY_ID, model.state.value.selected?.id)
             block(model, repository)
-            assertEquals("Conversation actions must stay local", 0, captures.get())
+            if (gateway == null) assertEquals("Conversation actions must stay local", 0, captures.get())
         } finally {
             compose.runOnUiThread { visible.value = false; viewModelStore.clear() }
             awaitIdle(model)
@@ -383,6 +494,57 @@ class ChatPanelInstrumentedTest {
             database.close()
             device.setOrientationNatural()
             device.unfreezeRotation()
+        }
+    }
+
+    private class ReplyPeer : AutoCloseable {
+        private val listener = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))
+        @Volatile private var socket: Socket? = null
+        val requests = AtomicInteger()
+        val clientClosed = AtomicBoolean()
+        val config = GatewayConfig(
+            gatewayBaseUrl = "http://127.0.0.1:" + listener.localPort,
+            gatewayKey = "chat-fixture-key",
+            readTimeout = Duration.ofSeconds(45),
+        )
+        private val worker = thread(isDaemon = true) {
+            try {
+                listener.accept().use { peer ->
+                    socket = peer
+                    peer.soTimeout = 30_000
+                    val input = peer.getInputStream().buffered()
+                    fun readLine(): String = buildString {
+                        while (length < 16_384) {
+                            val byte = input.read()
+                            if (byte == -1) throw IOException("Unexpected end of fixture request")
+                            if (byte == 10) break
+                            if (byte != 13) append(byte.toChar())
+                        }
+                    }
+                    check(readLine().startsWith("POST /v1/chat/completions "))
+                    val headers = generateSequence(::readLine).takeWhile { it.isNotEmpty() }.toList()
+                    val length = headers.first { it.startsWith("Content-Length:", ignoreCase = true) }
+                        .substringAfter(':').trim().toInt()
+                    repeat(length) { check(input.read() >= 0) }
+                    requests.incrementAndGet()
+                    val event = "data: {\"choices\":[{\"delta\":{\"content\":\"已收到的片段\"}}]}\n\n".toByteArray()
+                    peer.getOutputStream().apply {
+                        write(("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n" +
+                            "Content-Length: " + (event.size + 64) + "\r\nConnection: close\r\n\r\n").toByteArray())
+                        write(event)
+                        flush()
+                    }
+                    try {
+                        if (input.read() < 0) clientClosed.set(true)
+                    } catch (_: SocketException) { clientClosed.set(true) }
+                }
+            } catch (_: IOException) { /* Listener or response closes during fixture teardown. */ }
+        }
+
+        override fun close() {
+            socket?.close()
+            listener.close()
+            worker.join(5_000)
         }
     }
 
