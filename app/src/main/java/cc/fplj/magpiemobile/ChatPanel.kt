@@ -49,6 +49,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -367,7 +368,7 @@ internal fun ChatMessageTimeline(
     LaunchedEffect(scrollState, state.location) {
         val id = state.location?.messageId ?: return@LaunchedEffect
         val index = state.messages.indexOfFirst { it.id == id }
-        if (index >= 0) scrollState.scrollToItem(index)
+        if (index >= 0) scrollState.requestScrollToItem(index)
     }
     LaunchedEffect(dragged, canScrollForward) {
         if (dragged) followLatest = false
@@ -397,12 +398,20 @@ internal fun ChatMessageTimeline(
                 } ?: 0,
             )
         }.collect { position ->
-            if (position.count > 0) {
-                if (position.lastVisibleIndex != position.count - 1) {
-                    scrollState.scrollToItem(position.count - 1)
-                } else if (position.overflow > 0) {
-                    scrollState.scrollBy(position.overflow.toFloat())
-                }
+            if (position.count == 0 ||
+                (position.lastVisibleIndex == position.count - 1 && position.overflow <= 0)
+            ) return@collect
+            // A snapshot can arrive while LazyColumn is measuring (notably as the
+            // keyboard opens). Never force another measurement inside that pass.
+            withFrameNanos { }
+            if (!followLatest || dragged || scrollState.isScrollInProgress) return@collect
+            val layout = scrollState.layoutInfo
+            val last = layout.visibleItemsInfo.lastOrNull() ?: return@collect
+            if (last.index != layout.totalItemsCount - 1) {
+                scrollState.requestScrollToItem(layout.totalItemsCount - 1)
+            } else {
+                val overflow = last.offset + last.size + layout.afterContentPadding - layout.viewportEndOffset
+                if (overflow > 0) scrollState.scrollBy(overflow.toFloat())
             }
         }
     }

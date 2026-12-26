@@ -36,6 +36,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -204,6 +206,17 @@ class ModalMotionInstrumentedTest {
                 ?: compose.activity.window.decorView.windowToken
             (compose.activity.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
                 .hideSoftInputFromWindow(token, 0)
+        }
+        // Compose idleness does not include the Android IME's independent exit
+        // animation. A back gesture during it belongs to the keyboard.
+        compose.waitUntil(10_000) {
+            compose.runOnUiThread {
+                val decor = checkNotNull(fixture.window.get()?.window).decorView
+                val insets = ViewCompat.getRootWindowInsets(decor)
+                insets != null && !insets.isVisible(WindowInsetsCompat.Type.ime()) &&
+                    insets.getInsets(WindowInsetsCompat.Type.ime()).bottom == 0 &&
+                    dispatcher(fixture).hasEnabledCallbacks()
+            }
         }
         compose.waitForIdle()
     }

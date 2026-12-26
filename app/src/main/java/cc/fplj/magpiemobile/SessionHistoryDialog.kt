@@ -12,6 +12,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
@@ -54,10 +55,12 @@ internal fun SessionHistoryDialog(
         var delete by remember { mutableStateOf<ConversationSummary?>(null) }
         val term = input.trim()
         val colors = MaterialTheme.colorScheme
+        val rows = state.conversations.size.coerceIn(2, 6)
+        val preferredHeight = ((184 + 84 * rows).dp * LocalDensity.current.fontScale).coerceIn(340.dp, 680.dp)
         Surface(
             modifier = Modifier.imePadding().padding(horizontal = UiSpacing.medium, vertical = UiSpacing.small)
                 .widthIn(max = UiSpacing.proseWidth).fillMaxWidth()
-                .heightIn(max = 680.dp).fillMaxHeight(0.94f),
+                .heightIn(max = preferredHeight).fillMaxHeight(0.94f),
             color = colors.surfaceContainerLow,
             shape = MaterialTheme.shapes.large,
         ) {
@@ -65,7 +68,7 @@ internal fun SessionHistoryDialog(
                 val compact = maxHeight < 420.dp
                 val showTitle = maxHeight >= 210.dp
                 val listState = rememberLazyListState()
-                LaunchedEffect(term) { listState.scrollToItem(0) }
+                LaunchedEffect(term) { listState.requestScrollToItem(0) }
                 val search = remember(term, state.conversations, idle) { HistorySearch() }
                 if (visible && idle && term.isNotEmpty()) {
                     LaunchedEffect(search, search.offset, search.retry) {

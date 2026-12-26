@@ -530,7 +530,12 @@ class OfficialPluginsInstrumentedTest {
                         device.hasObject(By.text("请先保存提供商，再运行连通测试。"))
                     }
                     device.findObject(By.text("关闭")).click()
-                    device.findObject(By.text("高级")).click()
+                    await("provider editor accessible after connectivity window exits") {
+                        !device.hasObject(By.res("provider-connectivity-dialog")) &&
+                            !device.hasObject(By.text("请先保存提供商，再运行连通测试。")) &&
+                            device.hasObject(By.text("高级").enabled(true))
+                    }
+                    checkNotNull(device.wait(Until.findObject(By.text("高级").enabled(true)), 10_000)).click()
                     await("provider save button visible") { device.hasObject(By.text("保存连接")) }
                     device.waitForIdle()
                     val pinField = By.res("provider-server-pin").enabled(true)
@@ -1089,6 +1094,16 @@ class OfficialPluginsInstrumentedTest {
             assertEquals(listOf("user", "assistant"), history.map { it.role })
             assertFalse(history.any { it.content == prompt })
             assertEquals("chat:$model", chat.state.value.messages.first().engine)
+            await("installed gateway ledger exposes request timing and status") {
+                val recent = NativeCoreSession.managementClient().recentRequests(5)
+                recent.size in 1..5 && recent.any {
+                    it.model.contains("fake-echo") && it.outcome == RequestOutcome.SUCCESS &&
+                        it.durationKnown && it.tokensKnown && it.timestamp.isNotBlank()
+                }
+            }
+            File(artifacts, "gateway-request-activity.txt").writeText(
+                "PASS: read model, status, timestamp, duration and token counts from the installed gateway ledger\n",
+            )
             File(artifacts, "chat-profile-form-and-request.txt").writeText(
                 "PASS: unchanged built-in profile displays model defaults without an unsent prompt\n" +
                     "PASS: actual form rejected abc, preserved ID/name/prompt/temperature and stayed open; valid zero saved and closed\n" +
