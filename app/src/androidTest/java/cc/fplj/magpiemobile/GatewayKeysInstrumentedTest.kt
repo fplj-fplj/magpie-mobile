@@ -146,6 +146,16 @@ class GatewayKeysInstrumentedTest {
         }
     }
 
+    @Test fun readOnlyKeysCannotOpenRestrictionEditor() {
+        withPanel { source ->
+            source.key = KEY.copy(readOnly = true)
+            source.vm.refresh()
+            compose.waitForIdle()
+            compose.onNodeWithText("只读", substring = true).performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("限制").performScrollTo().assertIsNotEnabled()
+        }
+    }
+
     @Test fun disconnectClearsCreatedSecretAndNameDraftBeforeReconnection() {
         withPanel { source ->
             compose.onNodeWithText("客户端名称").performScrollTo().performTextReplacement("Personal client")
@@ -225,6 +235,7 @@ class GatewayKeysInstrumentedTest {
 
     private class Source {
         var session: ProviderSessionKey? = FIRST
+        var key = KEY
         val ready = mutableStateOf(true)
         val calls = CopyOnWriteArrayList<String>()
         val vm = GatewayKeysViewModel(sessionReader = { session }, capture = { captured ->
@@ -236,7 +247,7 @@ class GatewayKeysInstrumentedTest {
                 }
                 override fun cancel() { cancelled = true }
                 override fun close() { closed = true }
-                override suspend fun keys(): List<RegisteredGatewayKey> = listOf(KEY.copy(secret = ""))
+                override suspend fun keys(): List<RegisteredGatewayKey> = listOf(key.copy(secret = ""))
                 override suspend fun create(name: String): RegisteredGatewayKey {
                     calls += "create:${captured.epoch}:$name"
                     return KEY.copy(name = name)

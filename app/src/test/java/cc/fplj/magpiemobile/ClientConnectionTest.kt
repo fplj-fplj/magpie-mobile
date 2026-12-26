@@ -25,12 +25,15 @@ class ClientConnectionTest {
         val keys = listOf(
             RegisteredGatewayKey("client", "Notes", secret = "private", models = listOf("Local/Swift")),
             RegisteredGatewayKey("reader", "Desk", aliases = mapOf("fast" to "Local/Swift")),
+            RegisteredGatewayKey("proxy", "Router", aliases = mapOf("vision" to "Cloud/Target")),
         )
         assertEquals(keys, matchingClientKeys(keys, "  "))
         assertEquals(keys.take(1), matchingClientKeys(keys, "swIFT"))
         assertEquals(keys.takeLast(1), matchingClientKeys(keys, " fast "))
+        assertEquals(keys.take(2), matchingClientKeys(keys, "Swift"))
+        assertEquals(listOf(keys.last()), matchingClientKeys(keys, "target"))
         assertTrue(matchingClientKeys(keys, "private").isEmpty())
-        assertEquals(keys.takeLast(1), matchingClientKeys(keys, "read"))
+        assertEquals(listOf(keys[1]), matchingClientKeys(keys, "read"))
     }
 
     @Test fun incompleteAliasesOrDuplicateNamesBlockTheEntireChange() {

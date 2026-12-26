@@ -24,7 +24,9 @@ internal fun matchingClientKeys(keys: List<RegisteredGatewayKey>, query: String)
     if (term.isEmpty()) return keys
     return keys.filter { item ->
         item.name.contains(term, true) || item.id.contains(term, true) ||
-            item.models.any { it.contains(term, true) } || item.aliases.keys.any { it.contains(term, true) }
+            item.models.any { it.contains(term, true) } || item.aliases.any { (alias, target) ->
+                alias.contains(term, true) || target.contains(term, true)
+            }
     }
 }
 
@@ -37,7 +39,10 @@ internal fun GatewayKeysCard(
     val session = keysState.session
     if (!clientReady || session == null) {
         SectionCard("客户端密钥") {
-            Text("请启动网关并完成连接，再为不同应用签发和管理密钥。", style = MaterialTheme.typography.bodyMedium)
+            Text(
+                if (clientReady) "正在确认本机网关会话…" else "请启动网关并完成连接，再为不同应用签发和管理密钥。",
+                style = MaterialTheme.typography.bodyMedium,
+            )
         }
         return
     }
@@ -110,7 +115,9 @@ internal fun GatewayKeysCard(
                 style = MaterialTheme.typography.bodySmall)
         }
         displayed.forEach { item ->
-            ClientKeyRow(item, canCopy = !keysState.loading, canWrite = canWrite,
+            ClientKeyRow(
+                item, canCopy = !keysState.loading,
+                canWrite = canWrite && !item.off && !item.readOnly,
                 onCopy = {
                     notice = ""
                     lastCopiedId = item.id
