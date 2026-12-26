@@ -68,8 +68,18 @@ class ChatProfileStore(private val storageFile: File) {
     fun list(): List<ChatProfile> = locked { readSnapshot().profiles }
 
     /** Returns the committed snapshot without a second, potentially failing disk read. */
-    fun save(profile: ChatProfile): List<ChatProfile> = locked {
+    fun save(profile: ChatProfile): List<ChatProfile> = checkNotNull(saveMatching(profile) { true })
+
+    /** A new form may only create. An editor may only replace the version it displayed. */
+    fun saveIfUnchanged(profile: ChatProfile, original: ChatProfile?): List<ChatProfile>? =
+        saveMatching(profile) { current -> current == original }
+
+    private fun saveMatching(
+        profile: ChatProfile,
+        accepts: (ChatProfile?) -> Boolean,
+    ): List<ChatProfile>? = locked {
         val snapshot = readSnapshot()
+        if (!accepts(snapshot.profiles.firstOrNull { it.id == profile.id })) return@locked null
         val updated = checkedProfiles(snapshot.profiles.filter { it.id != profile.id } + profile)
         commit(snapshot, updated)
         updated
@@ -78,9 +88,10 @@ class ChatProfileStore(private val storageFile: File) {
     fun delete(id: String): Boolean = deleteAndList(id) != null
 
     /** Null means no deletion; even no-ops first validate the existing library. */
-    fun deleteAndList(id: String): List<ChatProfile>? = locked {
+    fun deleteAndList(id: String, original: ChatProfile? = null): List<ChatProfile>? = locked {
         val snapshot = readSnapshot()
         if (id == ChatProfile.DEFAULT.id) return@locked null
+        if (original != null && snapshot.profiles.firstOrNull { it.id == id } != original) return@locked null
         val updated = snapshot.profiles.filter { it.id != id }
         if (updated.size == snapshot.profiles.size) return@locked null
         commit(snapshot, updated)

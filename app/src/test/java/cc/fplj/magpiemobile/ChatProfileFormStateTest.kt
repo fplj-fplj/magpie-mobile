@@ -20,7 +20,7 @@ class ChatProfileFormStateTest {
         for (value in listOf("abc", "NaN", "Infinity", "-Infinity", "1e309", "3", "-0.1", "")) {
             val input = draft.copy(temperature = value)
             var attempted = false
-            val result = input.submit { _, _, _, _ -> attempted = true; true }
+            val result = input.submit { _, _, _, _, _, _ -> attempted = true; true }
             assertFalse(attempted)
             assertEquals(input.copy(error = ChatProfileFormState.TEMPERATURE_ERROR), result)
         }
@@ -28,10 +28,12 @@ class ChatProfileFormStateTest {
 
     @Test fun failedSaveKeepsLongPromptAndAllInputOpen() {
         var receivedPrompt = ""
-        val result = draft.submit { id, name, prompt, temperature ->
+        val result = draft.submit { id, name, prompt, temperature, topP, output ->
             assertEquals(draft.id, id)
             assertEquals(draft.name, name)
             assertEquals(0.2, temperature, 0.0)
+            assertEquals(1.0, topP, 0.0)
+            assertNull(output)
             receivedPrompt = prompt
             false
         }
@@ -42,7 +44,7 @@ class ChatProfileFormStateTest {
 
     @Test fun successfulSaveClearsAndClosesOnlyAfterCallbackReturnsTrue() {
         var saved = false
-        val result = draft.submit { _, _, prompt, _ ->
+        val result = draft.submit { _, _, prompt, _, _, _ ->
             assertEquals(draft.prompt, prompt)
             saved = true
             true
@@ -55,7 +57,7 @@ class ChatProfileFormStateTest {
     @Test fun temperatureBoundariesAndSurroundingWhitespaceAreAccepted() {
         for (value in listOf("0", "2", " 0.2 ")) {
             var attempted = false
-            val result = draft.copy(temperature = value).submit { _, _, _, temperature ->
+            val result = draft.copy(temperature = value).submit { _, _, _, temperature, _, _ ->
                 attempted = true
                 assertEquals(value.trim().toDouble(), temperature, 0.0)
                 true
@@ -63,6 +65,25 @@ class ChatProfileFormStateTest {
             assertTrue(attempted)
             assertEquals(ChatProfileFormState(), result)
         }
+    }
+
+    @Test fun advancedSamplingValidatesBeforeWritingAndKeepsTheWholeDraft() {
+        for (input in listOf("NaN", "Infinity", "1.1", "-0.1", "", "unparsed")) {
+            val edited = draft.copy(topP = input)
+            assertEquals(edited.copy(error = ChatProfileFormState.TOP_P_ERROR),
+                edited.submit { _, _, _, _, _, _ -> error("invalid probability was submitted") })
+        }
+        for (input in listOf("0", "-1", "1.5", "131073", "999999999999", "one")) {
+            val edited = draft.copy(maxTokens = input)
+            assertEquals(edited.copy(error = ChatProfileFormState.TOKENS_ERROR),
+                edited.submit { _, _, _, _, _, _ -> error("invalid output was submitted") })
+        }
+        val edited = draft.copy(topP = " 0 ", maxTokens = " 131072 ")
+        assertEquals(ChatProfileFormState(), edited.submit { _, _, _, _, probability, output ->
+            assertEquals(0.0, probability, 0.0)
+            assertEquals(131072, output)
+            true
+        })
     }
 
     @Test fun untouchedBuiltInProfileShowsOnlyModelDefaultsAndHidesInactivePrompt() {

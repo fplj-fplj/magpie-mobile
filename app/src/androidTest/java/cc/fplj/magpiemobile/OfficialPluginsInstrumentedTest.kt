@@ -1048,19 +1048,29 @@ class OfficialPluginsInstrumentedTest {
                 device.findObject(By.res("chat-profile-temperature"))?.text == "0" &&
                     !device.hasObject(By.text(ChatProfileFormState.TEMPERATURE_ERROR))
             }
+            reveal(By.text("更多参数")).click()
+            reveal(By.res("chat-profile-top-p")).text = "0"
+            reveal(By.res("chat-profile-max-tokens")).text = "17"
+            await("advanced profile controls retain both values") {
+                profiles.editor.value.topP == "0" && profiles.editor.value.maxTokens == "17"
+            }
+            device.waitForIdle()
+            assertTrue(device.takeScreenshot(File(artifacts, "chat-profile-sampling.png")))
             clickProfileSave()
             await("profile saved only after a valid form submission") {
                 !device.hasObject(By.res("chat-profile-form")) && profiles.state.value.activeProfile.id == profileId
             }
             assertEquals(prompt, profiles.state.value.activeProfile.systemPrompt)
             assertEquals(0.0, profiles.state.value.activeProfile.temperature, 0.0)
+            assertEquals(0.0, profiles.state.value.activeProfile.topP, 0.0)
+            assertEquals(17, profiles.state.value.activeProfile.maxTokens)
             reveal(By.textContains("当前预设"), towardsTop = true)
             assertTrue(device.takeScreenshot(File(artifacts, "chat-profile-saved.png")))
-            // The existing form edits prompt and temperature. Exercise the other persisted
-            // options through its real VM API, without claiming those controls exist in the UI.
+            // Alias remains metadata only. Keep the parameters selected via the real form.
             scenario.onActivity {
-                assertTrue(profiles.saveProfile(profileId, profileName, prompt,
-                    temperature = 0.0, topP = 0.0, maxTokens = 17, modelAlias = "unconfirmed-alias"))
+                val current = profiles.state.value.activeProfile
+                assertTrue(profiles.saveProfile(current.id, current.name, current.systemPrompt,
+                    current.temperature, current.topP, current.maxTokens, modelAlias = "unconfirmed-alias"))
             }
             device.findObject(By.text("关闭")).click()
             await("profile dialog closed") { !device.hasObject(By.res("chat-profile-card")) }
@@ -1106,7 +1116,7 @@ class OfficialPluginsInstrumentedTest {
             )
             File(artifacts, "chat-profile-form-and-request.txt").writeText(
                 "PASS: unchanged built-in profile displays model defaults without an unsent prompt\n" +
-                    "PASS: actual form rejected abc, preserved ID/name/prompt/temperature and stayed open; valid zero saved and closed\n" +
+                    "PASS: invalid temperature kept the draft open; form saved temperature=0, top_p=0 and max_tokens=17\n" +
                     "PASS: real UI send captured the retained Activity profile; installed Go forwarded system, explicit zero sampling and positive token limit exactly once\n" +
                     "PASS: alias did not replace confirmed model; Room context contains only user/assistant, never the system prompt\n",
             )

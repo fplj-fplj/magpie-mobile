@@ -210,8 +210,8 @@ class ChatProfileViewModelTest {
         val draft = ChatProfileFormState(
             editing = true, id = "helper", name = "编程助手", prompt = "保留这一段提示词\n".repeat(1500) + "末行", temperature = "0.2",
         )
-        fun submit(form: ChatProfileFormState) = form.submit { id, name, prompt, temperature ->
-            vm.saveProfile(id, name, prompt, temperature)
+        fun submit(form: ChatProfileFormState) = form.submit { id, name, prompt, temperature, topP, output ->
+            vm.saveProfile(id, name, prompt, temperature, topP, output)
         }
 
         val invalidId = draft.copy(id = "invalid id")
@@ -230,5 +230,26 @@ class ChatProfileViewModelTest {
         assertTrue(vm.retryReload())
         assertEquals(ChatProfileFormState(), submit(draft))
         assertEquals(draft.prompt, vm.state.value.activeProfile.systemPrompt)
+    }
+
+    @Test fun editorPreservesAliasAndProtectsAgainstDuplicatesAndOutOfDateChanges() {
+        val vm = vm()
+        assertTrue(vm.saveProfile("creative", "创意", modelAlias = "metadata-only"))
+        val duplicate = ChatProfileFormState(editing = true, id = "creative", name = "新名称")
+        vm.updateEditor(duplicate)
+        vm.submitEditor()
+        assertEquals(duplicate, vm.editor.value)
+        assertEquals(ChatProfileViewModel.PROFILE_CONFLICT, vm.state.value.error)
+        val original = vm.state.value.activeProfile
+        assertEquals("创意", original.name)
+        vm.updateEditor(ChatProfileFormState.edit(original).copy(name = "创作", topP = "0", maxTokens = "17"))
+        vm.submitEditor()
+        val updated = vm.state.value.activeProfile
+        assertEquals(original.copy(name = "创作", topP = 0.0, maxTokens = 17), updated)
+        assertEquals(ChatProfileFormState(), vm.editor.value)
+        assertFalse(vm.deleteProfile("creative", original))
+        assertEquals(updated, vm.state.value.activeProfile)
+        assertTrue(vm.deleteProfile("creative", updated))
+        assertEquals(ChatProfile.DEFAULT, vm.state.value.activeProfile)
     }
 }

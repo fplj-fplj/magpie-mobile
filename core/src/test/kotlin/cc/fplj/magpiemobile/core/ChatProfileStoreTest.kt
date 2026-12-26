@@ -34,6 +34,22 @@ class ChatProfileStoreTest {
         paths.map { it.fileName.toString() }.toList().toSet()
     }
 
+    @Test fun newAndEditedFormsCannotOverwriteOrDeleteAnUnseenVersion() {
+        val store = store()
+        val original = profile()
+        val edited = original.copy(name = "新名称", topP = 0.0, maxTokens = 128)
+        assertTrue(store.saveIfUnchanged(original, null)?.contains(original) == true)
+        assertNull(store.saveIfUnchanged(edited, null))
+        assertNull(store.saveIfUnchanged(original.copy(id = "other"), original))
+        assertTrue(store.saveIfUnchanged(edited, original)?.contains(edited) == true)
+        val before = Files.readAllBytes(file())
+        assertNull(store.saveIfUnchanged(original, original))
+        assertNull(store.deleteAndList(original.id, original))
+        assertNull(store.deleteAndList(ChatProfile.DEFAULT.id, ChatProfile.DEFAULT))
+        assertTrue(before.contentEquals(Files.readAllBytes(file())))
+        assertEquals(listOf(ChatProfile.DEFAULT), store.deleteAndList(edited.id, edited))
+    }
+
     @Test fun missingSourceReturnsOnlyDefaultWithoutCreatingFileOrParent() {
         val nested = directory.resolve("missing/nested/profiles.json")
         val store = ChatProfileStore(nested.toFile())

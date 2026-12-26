@@ -36,6 +36,24 @@ class ChatProfileViewModel internal constructor(
 
     private val mutable = MutableStateFlow(initialState())
     val state = mutable.asStateFlow()
+    // Keep the editor through rotation, without putting its prompt into saved instance state.
+    private val draft = MutableStateFlow(ChatProfileFormState())
+    internal val editor = draft.asStateFlow()
+
+    internal fun updateEditor(form: ChatProfileFormState) {
+        draft.value = form
+    }
+
+    internal fun submitEditor() {
+        val form = draft.value
+        if (!form.editing || !form.canSubmit || !state.value.canWriteProfiles) return
+        clearNotice()
+        draft.value = form.submit { id, name, prompt, temperature, topP, maxTokens ->
+            saveValidated(id, name, prompt, temperature, topP, maxTokens, form.original?.modelAlias.orEmpty()) {
+                store.saveIfUnchanged(it, form.original)
+            }
+        }
+    }
 
     private fun initialState(): ChatProfileUiState = try {
         ChatProfileUiState(profiles = store.list())
@@ -64,7 +82,7 @@ class ChatProfileViewModel internal constructor(
 
     fun selectProfile(id: String) {
         if (state.value.profiles.any { it.id == id }) {
-            mutable.update { it.copy(selectedProfileId = id, notice = "已切换当前 Profile", error = "") }
+            mutable.update { it.copy(selectedProfileId = id, notice = "已切换预设，下一条消息生效。", error = "") }
         }
     }
 
@@ -76,6 +94,17 @@ class ChatProfileViewModel internal constructor(
         topP: Double = 1.0,
         maxTokens: Int? = null,
         modelAlias: String = "",
+    ): Boolean = saveValidated(id, name, systemPrompt, temperature, topP, maxTokens, modelAlias, store::save)
+
+    private fun saveValidated(
+        id: String,
+        name: String,
+        systemPrompt: String,
+        temperature: Double,
+        topP: Double,
+        maxTokens: Int?,
+        modelAlias: String,
+        save: (ChatProfile) -> List<ChatProfile>?,
     ): Boolean {
         if (!state.value.canWriteProfiles) return false
         if (!temperature.isFinite() || temperature !in 0.0..2.0) {
@@ -97,12 +126,17 @@ class ChatProfileViewModel internal constructor(
             return false
         }
         return try {
-            val profiles = store.save(profile)
+            val profiles = save(profile)
+            if (profiles == null) {
+                retryReload()
+                mutable.update { it.copy(error = PROFILE_CONFLICT, notice = "") }
+                return false
+            }
             mutable.update {
                 it.copy(
                     profiles = profiles,
                     selectedProfileId = profile.id,
-                    notice = "已保存 Profile: " + profile.name,
+                    notice = "已保存预设「${profile.name}」，下一条消息生效。",
                     error = "",
                 )
             }
@@ -113,19 +147,20 @@ class ChatProfileViewModel internal constructor(
         }
     }
 
-    fun deleteProfile(id: String): Boolean {
+    fun deleteProfile(id: String, original: ChatProfile? = null): Boolean {
         if (!state.value.canWriteProfiles) return false
         return try {
-            val updated = store.deleteAndList(id)
+            val updated = store.deleteAndList(id, original)
             if (updated == null) {
-                mutable.update { it.copy(error = "默认 Profile 不允许删除，或该预设已不存在。", notice = "") }
+                if (original != null) retryReload()
+                mutable.update { it.copy(error = "内置预设不允许删除，或所选预设已变化。", notice = "") }
                 return false
             }
             mutable.update {
                 it.copy(
                     profiles = updated,
-                    selectedProfileId = ChatProfile.DEFAULT.id,
-                    notice = "已删除 Profile: $id",
+                    selectedProfileId = if (it.selectedProfileId == id) ChatProfile.DEFAULT.id else it.selectedProfileId,
+                    notice = "已删除预设「$id」。",
                     error = "",
                 )
             }
@@ -141,6 +176,7 @@ class ChatProfileViewModel internal constructor(
     }
 
     companion object {
+        internal const val PROFILE_CONFLICT = "标识已占用或预设已变化。请修改标识，或取消后重新编辑。"
         internal const val STORAGE_ERROR = "预设文件暂时无法读取或写入；原文件已保留，重试读取成功前无法保存或删除。"
         internal const val INVALID_PROFILE_ERROR = "预设参数无效，请检查标识、名称、提示词和参数范围。"
         internal const val SAVE_ERROR = "保存预设失败；输入内容已保留，请重试读取后再保存。"
