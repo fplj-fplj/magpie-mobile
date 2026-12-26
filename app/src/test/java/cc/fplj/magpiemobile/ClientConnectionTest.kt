@@ -29,7 +29,7 @@ class ClientConnectionTest {
         )
         assertEquals(keys, matchingClientKeys(keys, "  "))
         assertEquals(keys.take(2), matchingClientKeys(keys, "swIFT"))
-        assertEquals(keys.takeLast(1), matchingClientKeys(keys, " fast "))
+        assertEquals(listOf(keys[1]), matchingClientKeys(keys, " fast "))
         assertEquals(keys.take(2), matchingClientKeys(keys, "Swift"))
         assertEquals(listOf(keys.last()), matchingClientKeys(keys, "target"))
         assertTrue(matchingClientKeys(keys, "private").isEmpty())
