@@ -467,6 +467,47 @@ def merge_android_backup_export_handler(ours: str, theirs: str) -> str | None:
             with_library_parts + ["moveSignIns: si.checked && mv.checked", "agentFiles: af.checked"],
         )
 
+    # New helpers and our download bridge can be inserted at the same boundary.
+    # Keep both sets of definitions. Never drop an unknown top-level statement.
+    if ("const usageDaysRow = " in ours and "function foldTo(ed, e) {" in ours
+            and "async function androidHostBackupDownload(body) {" in theirs
+            and "function androidHostBackupFormActive(ed) {" in theirs
+            and "androidHostBackup" not in ours and "foldTo(" not in theirs
+            and "usageDaysRow" not in theirs and ours.rstrip().endswith("}")
+            and theirs.rstrip().endswith("}")):
+        return ours + theirs
+
+    # The desktop export now folds its result into a list of messages. Keep
+    # that handler and insert the mobile download before its API call.
+    if ours.strip().startswith("go.onclick = async (e) => {"):
+        upstream_lines = ours.splitlines(keepends=True)
+        host_lines = theirs.splitlines(keepends=True)
+        if (len(upstream_lines) != 9 or len(host_lines) < 12
+                or upstream_lines[1:3] != host_lines[2:4]
+                or upstream_lines[3].strip() != "const fold = foldTo(ed, e);"
+                or host_lines[0].strip() != "go.onclick = async () => {"
+                or host_lines[1].strip() != "if (go.disabled) return;"
+                or host_lines[4].strip() != "go.disabled = true;"
+                or upstream_lines[4:6] != host_lines[5:7]
+                or not known_upstream_export(upstream_lines[6])
+                or not upstream_lines[7].strip().startswith("const lines = [")
+                or not upstream_lines[8].strip().startswith("if (r.signInsMoved?.length) lines.push(")
+                or not host_lines[-2].strip().startswith("ed.replaceChildren(")
+                or not host_lines[-1].strip().startswith("if (r.signInsMoved?.length) ed.append(")):
+            return None
+        body = "".join(host_lines[7:-2])
+        if (body.count("const body = {") != 1 or body.count("await androidHostBackupDownload(body)") != 1
+                or not body.strip().endswith('const r = await api("backup/export", body);')):
+            return None
+        upstream_fields = upstream_lines[6].split("{ ", 1)[1].split(" }", 1)[0].split(", ")
+        host_fields = [field.strip().removesuffix(",") for field in
+                       body.split("const body = {", 1)[1].split("};", 1)[0].strip().splitlines()]
+        if host_fields != [field.replace("moveSignIns: ", "moveSignIns: window.bootPrefs?.androidHost !== true && ")
+                           for field in upstream_fields]:
+            return None
+        return (upstream_lines[0] + host_lines[1] + "".join(upstream_lines[1:4])
+                + "".join(host_lines[4:7]) + body + "".join(upstream_lines[7:]))
+
     if known_upstream_export(ours):
         host = theirs
         upstream = ours
@@ -564,6 +605,20 @@ def merge_android_lan_guard(ours: str, theirs: str) -> str | None:
     if not first_line:
         return None
     indent = re.match(r"^[ \t]*", first_line).group(0)
+
+    if (ours_text == "if ownCallback(r) || visitorRunOf(r) != nil {"
+            and theirs_text == "if !mobilepolicy.Enabled && ownCallback(r) {"):
+        return indent + "if !mobilepolicy.Enabled && (ownCallback(r) || visitorRunOf(r) != nil) {\n"
+
+    def code_lines(block: str) -> list[str]:
+        return [line.strip() for line in block.splitlines()
+                if line.strip() and not line.strip().startswith("//")]
+
+    local_check = "if !remote && !wslKeyed && KeyHere() {"
+    mobile_check = "if !mobilepolicy.Enabled && !remote && !wslKeyed && KeyHere() {"
+    if (code_lines(ours) == [local_check, "if r2, ok := localKeyed(r); ok || appKey {"]
+            and code_lines(theirs) == [mobile_check, "if r2, ok := localKeyed(r); ok {"]):
+        return ours.replace(local_check, mobile_check, 1)
 
     def is_android_remote_policy(text: str) -> bool:
         return all(
@@ -885,6 +940,12 @@ def auto_resolve_conflict_file(root: Path, name: str) -> str | None:
             progress("Android backup-export handler adaptation completed")
         if merged is None and name == "internal/gateway/lan.go":
             merged = merge_android_lan_guard(ours, theirs)
+        if merged is None and name == "internal/provider/provider.go":
+            decode = "err := json.Unmarshal(bytes.TrimPrefix(b, utf8BOM), &f)"
+            mobile_decode = "err := json.Unmarshal(mobileProviderJSON(bytes.TrimPrefix(b, utf8BOM)), &f)"
+            if (ours.splitlines() == ["\t" + decode, "\tf.inPlace = inPlace(f.Providers)"]
+                    and theirs.splitlines() == ["\t" + mobile_decode, "\tf.mobileRevision = mobileFileRevision(b)"]):
+                merged = theirs + "\tf.inPlace = inPlace(f.Providers)\n"
         if merged is None and name == "internal/gui/gatewaymode.go":
             merged = merge_android_gateway_mode(ours, theirs)
         if merged is None and name == "internal/plugin/host.go":
@@ -945,6 +1006,8 @@ def validate_android_security_surface(sources: dict[str, str]) -> None:
             raise SyncError("adapted lan.go lost upstream request routing or Android caller authentication")
     if "if remote && keyless(r) {" in lan:
         raise SyncError("adapted lan.go restored an unrestricted keyless remote bypass")
+    if "visitorRunOf(r)" in lan and "if !mobilepolicy.Enabled && (ownCallback(r) || visitorRunOf(r) != nil) {" not in lan:
+        raise SyncError("adapted lan.go lost Android authentication on callback or visitor requests")
     authenticated = lan.find("if who, ok = access.Authenticate(k); ok {")
     mobile_auth = lan.find("if mobilepolicy.Enabled {", lan.find("func identifyCaller("))
     if mobile_auth < 0 or authenticated < mobile_auth:
@@ -1155,29 +1218,19 @@ def adapt_upstream(
                 if value
             ]
             progress(f"Three-way merge reported {len(original_conflicts)} unresolved paths")
+            if not original_conflicts:
+                raise SyncError("git apply failed without mergeable paths: " + applied.stderr.decode(errors="replace"))
             for path in original_conflicts:
                 progress(f"Checking the recognized conflict adapter for {path}")
                 resolved = auto_resolve_conflict_file(new_tree, path)
                 if resolved:
                     auto_resolved.append(resolved)
-            git(new_tree, "add", "-A")
-            conflict_files = [
-                path for path in original_conflicts
-                if conflict_markers(APPLIER.safe_path(new_tree, path))
-            ]
-            unmerged = [
-                value
-                for value in git_text(new_tree, "diff", "--name-only", "--diff-filter=U").splitlines()
-                if value
-            ]
-            progress(f"Conflict adapters left {len(conflict_files)} marked files and {len(unmerged)} unmerged paths")
-            if unmerged and not conflict_files:
-                conflict_files = unmerged
+            conflict_files = [path for path in original_conflicts if path not in auto_resolved]
             markers = {
                 path: conflict_markers(APPLIER.safe_path(new_tree, path))
                 for path in conflict_files
             }
-            if conflict_files or unmerged:
+            if conflict_files:
                 # Temporary worktrees are removed below. Retain each unresolved source for review.
                 for path in conflict_files:
                     if path in required_paths and markers.get(path):
