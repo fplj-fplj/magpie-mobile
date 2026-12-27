@@ -1,3 +1,11 @@
+## Magpie-Mobile 0.1.91-upstream-v0.1.7886（自动同步候选）
+
+- 上游核心：`v0.1.7858` → `v0.1.7886`。
+- 上游 revision：`cd7c90c6ec1c7793a4b839f9903126bea140752f` → `307ccaca352b9a8438c9617a3ce8a3abf7848b03`。
+- Android 宿主核心：`0.1.7886-androidhost.4`；应用 versionName `0.1.91-upstream-v0.1.7886`，versionCode `92`。
+- 自动适配保留维护分支既有 Android 宿主策略；实际兼容性以候选提交的 Actions 结果为准。
+- 自动发布门禁：候选提交须通过 GitHub Actions 的同提交最新 Validation attempt，其中 `regression` 与 `runtime-emulator` 均实际成功；固定签名、APK／核心载荷与发布附件 SHA-256 核对无误后方可发布 Release。任何验证失败均停止发布。
+
 ## Magpie-Mobile 0.1.90-upstream-v0.1.7858（自动同步候选）
 
 - 上游核心：`v0.1.6572` → `v0.1.7858`。
