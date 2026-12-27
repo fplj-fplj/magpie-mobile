@@ -3,6 +3,7 @@ package cc.fplj.magpiemobile
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,7 +35,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -146,14 +146,14 @@ fun ChatPanel(
                         style = MaterialTheme.typography.headlineSmall,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
-                    IconButton(enabled = !state.busy && !state.sending, onClick = viewModel::refresh) {
+                    AppIconButton(enabled = !state.busy && !state.sending, onClick = viewModel::refresh) {
                         AppIcon(AppSymbol.REFRESH, description = "重读记录")
                     }
-                    IconButton(
+                    AppIconButton(
                         enabled = idle, modifier = Modifier.testTag("chat-history"),
                         onClick = { historyOpen = true },
                     ) { AppIcon(AppSymbol.HISTORY, description = "历史会话") }
-                    IconButton(
+                    AppIconButton(
                         enabled = idle && !providerBusy,
                         onClick = viewModel::newConversation,
                         modifier = Modifier.testTag("chat-new-conversation"),
@@ -365,7 +365,9 @@ internal fun ChatComposerAction(
     }
     // Do not carry a touch that began on Stop into Send when the reply completes.
     key(reply?.id) {
+        val interactions = remember { MutableInteractionSource() }
         Button(
+            interactionSource = interactions,
             enabled = if (reply == null) canSend else !busy,
             modifier = Modifier
                 .size(UiSpacing.touch)
@@ -386,7 +388,9 @@ internal fun ChatComposerAction(
                     strokeWidth = 2.dp,
                 )
             } else {
-                AppIcon(if (reply == null) AppSymbol.SEND else AppSymbol.STOP, description = description)
+                PressFeedback(interactions) {
+                    AppIcon(if (reply == null) AppSymbol.SEND else AppSymbol.STOP, description = description)
+                }
             }
         }
     }
@@ -632,7 +636,7 @@ private fun CompactConversationMenu(
     onOlderMessages: () -> Unit,
 ) {
     Box {
-        IconButton(
+        AppIconButton(
             onClick = { onExpandedChange(true) },
             modifier = Modifier.testTag("chat-conversation-menu"),
         ) {
@@ -777,7 +781,7 @@ private fun MessageFooter(
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(footer, style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
         if (onReuse != null) {
-            IconButton(onClick = onReuse) {
+            AppIconButton(onClick = onReuse) {
                 AppIcon(AppSymbol.EDIT, description = "追加到草稿")
             }
         }

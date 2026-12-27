@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -91,7 +90,7 @@ internal fun AssistantReplyReader(
                 ) { Text(if (showSource) "阅读模式" else "查看原文") }
             }
             if (onRead != null) {
-                IconButton(onClick = onRead, modifier = Modifier.testTag("chat-read-reply-top")) {
+                AppIconButton(onClick = onRead, modifier = Modifier.testTag("chat-read-reply-top")) {
                     AppIcon(AppSymbol.BOOK, description = "全屏阅读回复")
                 }
             }
@@ -320,7 +319,7 @@ internal fun ChatCopyButton(text: String, label: String, copiedLabel: String, mo
             copyCount = 0
         }
     }
-    IconButton(enabled = text.isNotEmpty(), modifier = modifier, onClick = {
+    AppIconButton(enabled = text.isNotEmpty(), modifier = modifier, onClick = {
         try {
             clipboard.setText(AnnotatedString(text))
             copyCount++
@@ -328,8 +327,8 @@ internal fun ChatCopyButton(text: String, label: String, copiedLabel: String, mo
             Toast.makeText(context, "复制失败，可以长按选择文字。", Toast.LENGTH_SHORT).show()
         }
     }) {
-        AppIcon(
-            if (copyCount > 0) AppSymbol.CHECK else AppSymbol.COPY,
+        CopyResultIcon(
+            copied = copyCount > 0,
             description = if (copyCount > 0) copiedLabel else label,
         )
     }

@@ -233,10 +233,8 @@ private fun predictiveBackTransform(
 }
 
 private fun pageTransform(direction: PageMotionDirection, distance: Int): ContentTransform {
-    val duration = when (direction) {
-        PageMotionDirection.TabForward, PageMotionDirection.TabBackward -> UiMotion.fast
-        else -> UiMotion.normal
-    }
+    val tab = direction == PageMotionDirection.TabForward || direction == PageMotionDirection.TabBackward
+    val duration = if (tab) UiMotion.fast else UiMotion.normal
     val fadeIn = fadeIn(tween(duration, easing = UiMotion.easing))
     val fadeOut = fadeOut(tween(duration, easing = UiMotion.easing))
     val slideSpec = tween<androidx.compose.ui.unit.IntOffset>(duration, easing = UiMotion.easing)
@@ -251,8 +249,9 @@ private fun pageTransform(direction: PageMotionDirection, distance: Int): Conten
                 PageMotionDirection.Backward, PageMotionDirection.TabBackward -> -1
                 else -> 1
             }
-            (fadeIn + slideInHorizontally(slideSpec) { sign * distance })
-                .togetherWith(fadeOut + slideOutHorizontally(slideSpec) { -sign * distance })
+            val travel = sign * if (tab) distance / 2 else distance
+            (fadeIn + slideInHorizontally(slideSpec) { travel })
+                .togetherWith(fadeOut + slideOutHorizontally(slideSpec) { -travel / 2 })
         }
     }
 }

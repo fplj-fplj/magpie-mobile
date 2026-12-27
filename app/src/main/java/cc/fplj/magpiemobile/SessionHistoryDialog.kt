@@ -275,7 +275,7 @@ private fun HistoryRow(
             }
             if (!chat.legacy) {
                 Box {
-                    IconButton(
+                    AppIconButton(
                         enabled = enabled, onClick = { options = true },
                         modifier = Modifier.testTag("history-options:${chat.id}"),
                     ) { AppIcon(AppSymbol.OPTIONS, description = "管理会话：${chat.title}") }

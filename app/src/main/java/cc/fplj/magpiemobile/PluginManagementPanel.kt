@@ -295,7 +295,7 @@ private fun PluginDetailDialog(
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = UiSpacing.medium)) {
                 Row(Modifier.fillMaxWidth().padding(vertical = UiSpacing.small), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(enabled = !state.busy, onClick = close) { AppIcon(AppSymbol.BACK, description = "返回插件列表") }
+                    AppIconButton(enabled = !state.busy, onClick = close) { AppIcon(AppSymbol.BACK, description = "返回插件列表") }
                     Column(Modifier.weight(1f)) {
                         Text(plugin.displayName, style = MaterialTheme.typography.titleLarge, maxLines = 2)
                         Text(plugin.version.ifBlank { "本地或未标注版本" }, style = MaterialTheme.typography.bodySmall)

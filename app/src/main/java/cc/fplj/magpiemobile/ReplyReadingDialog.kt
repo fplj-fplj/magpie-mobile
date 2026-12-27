@@ -1,5 +1,6 @@
 package cc.fplj.magpiemobile
 
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -15,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -24,6 +26,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import cc.fplj.magpiemobile.theme.UiSpacing
+import cc.fplj.magpiemobile.theme.UiMotion
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -72,6 +75,7 @@ private fun ColumnScope.ReadingPage(
     var restore by remember { mutableStateOf<ReadingPosition?>(null) }
     val scope = rememberCoroutineScope()
     val clipboard = rememberSensitiveClipboardManager()
+    val view = LocalView.current
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     val readerType = remember(type, scale) { type.forReading(scale) }
@@ -84,7 +88,7 @@ private fun ColumnScope.ReadingPage(
         scroll.scrollTo(position.offset(if (blocks == null) emptyMap() else anchors, scroll.maxValue))
     }
     Row(toolbar.heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onClose, modifier = Modifier.testTag("reader-close")) {
+        AppIconButton(onClick = onClose, modifier = Modifier.testTag("reader-close")) {
             AppIcon(AppSymbol.BACK, description = "返回聊天")
         }
         Column(Modifier.weight(1f).padding(horizontal = UiSpacing.tiny)) {
@@ -134,8 +138,9 @@ private fun ColumnScope.ReadingPage(
     HorizontalDivider(color = colors.outlineVariant)
     ReadingToolbar(
         toolbar, scale, canGoUp = scroll.canScrollBackward, hasSections = blocks != null && sections.isNotEmpty(),
-        onTop = { scope.launch { scroll.scrollTo(0) } },
+        onTop = { scope.launch { scroll.moveToSection(0) } },
         onScale = { newScale ->
+            view.selectionTick()
             restore = readingPosition(if (blocks == null) emptyMap() else anchors, scroll.value, scroll.maxValue)
             onScale(newScale)
         },
@@ -149,9 +154,21 @@ private fun ColumnScope.ReadingPage(
         onDismiss = { outline = false },
         onSelect = { section ->
             outline = false
-            anchors[section.index]?.let { y -> scope.launch { formattedScroll.scrollTo(y) } }
+            anchors[section.index]?.let { y ->
+                view.selectionTick()
+                scope.launch { formattedScroll.moveToSection(y) }
+            }
         },
     )
+}
+
+// Skip distant pages instead of flashing every paragraph by during a long jump.
+private suspend fun ScrollState.moveToSection(offset: Int) {
+    val target = offset.coerceIn(0, maxValue)
+    val travel = (viewportSize / 3).coerceAtLeast(1)
+    val start = target + (value - target).coerceIn(-travel, travel)
+    if (start != value) scrollTo(start)
+    animateScrollTo(target, tween(UiMotion.normal, easing = UiMotion.easing))
 }
 
 @Composable
@@ -186,7 +203,7 @@ private fun ReadingToolbar(
             Box(Modifier.weight(1f)) {
                 if (hasSections) {
                     if (compact) {
-                        IconButton(onClick = onOutline, modifier = Modifier.testTag("reader-outline")) {
+                        AppIconButton(onClick = onOutline, modifier = Modifier.testTag("reader-outline")) {
                             AppIcon(AppSymbol.OUTLINE, description = "目录")
                         }
                     } else {
@@ -199,7 +216,7 @@ private fun ReadingToolbar(
             }
             Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.secondaryContainer) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(
+                    AppIconButton(
                         enabled = scale > 90, onClick = { onScale(scale - 10) },
                         modifier = Modifier.testTag("reader-smaller").semantics { contentDescription = "缩小字号" },
                     ) { Text("A−", style = type.labelMedium) }
@@ -208,14 +225,14 @@ private fun ReadingToolbar(
                         modifier = Modifier.testTag("reader-reset").semantics { contentDescription = "恢复默认字号" },
                         colors = ButtonDefaults.textButtonColors(disabledContentColor = MaterialTheme.colorScheme.onSecondaryContainer),
                     ) { Text("$scale%", style = type.labelMedium, maxLines = 1) }
-                    IconButton(
+                    AppIconButton(
                         enabled = scale < 140, onClick = { onScale(scale + 10) },
                         modifier = Modifier.testTag("reader-larger").semantics { contentDescription = "放大字号" },
                     ) { Text("A+", style = type.titleMedium) }
                 }
             }
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                IconButton(enabled = canGoUp, onClick = onTop, modifier = Modifier.testTag("reader-top")) {
+                AppIconButton(enabled = canGoUp, onClick = onTop, modifier = Modifier.testTag("reader-top")) {
                     AppIcon(AppSymbol.TOP, description = "回到开头")
                 }
             }
@@ -247,7 +264,7 @@ private fun ReadingOutline(
                         "回复目录", Modifier.weight(1f).padding(start = UiSpacing.small).semantics { heading() },
                         style = type.titleLarge,
                     )
-                    IconButton(onClick = onDismiss, modifier = Modifier.testTag("reader-outline-close")) {
+                    AppIconButton(onClick = onDismiss, modifier = Modifier.testTag("reader-outline-close")) {
                         AppIcon(AppSymbol.CLOSE, description = "关闭目录")
                     }
                 }

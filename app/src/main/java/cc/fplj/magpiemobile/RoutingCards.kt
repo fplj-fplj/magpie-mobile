@@ -153,7 +153,7 @@ private fun PreviewEntry(
             checked = enabled, onCheckedChange = { onToggle() },
             modifier = Modifier.semantics { contentDescription = "启用 $title" },
         )
-        IconButton(onClick = onRemove) { AppIcon(AppSymbol.DELETE, description = "移除 $title") }
+        AppIconButton(onClick = onRemove) { AppIcon(AppSymbol.DELETE, description = "移除 $title") }
     }
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 }

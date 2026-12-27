@@ -155,12 +155,12 @@ internal fun ProviderDirectory(
         if (results.size > PROVIDER_PAGE_SIZE) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically) {
-                IconButton(enabled = page > 0, onClick = { page = start / PROVIDER_PAGE_SIZE - 1; scrollToPage = true }) {
+                AppIconButton(enabled = page > 0, onClick = { page = start / PROVIDER_PAGE_SIZE - 1; scrollToPage = true }) {
                     AppIcon(AppSymbol.BACK, description = "上一页")
                 }
                 Text("${start + 1}–$last / ${results.size}", style = MaterialTheme.typography.labelLarge,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                IconButton(enabled = last < results.size, onClick = { page = start / PROVIDER_PAGE_SIZE + 1; scrollToPage = true }) {
+                AppIconButton(enabled = last < results.size, onClick = { page = start / PROVIDER_PAGE_SIZE + 1; scrollToPage = true }) {
                     AppIcon(AppSymbol.NEXT, description = "下一页")
                 }
             }

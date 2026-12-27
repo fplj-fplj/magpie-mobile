@@ -480,7 +480,7 @@ fun ProvidersPanel(
                     horizontalArrangement = Arrangement.spacedBy(UiSpacing.small),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(enabled = !busy, onClick = ::close) { AppIcon(AppSymbol.BACK, description = "返回提供商列表") }
+                    AppIconButton(enabled = !busy, onClick = ::close) { AppIcon(AppSymbol.BACK, description = "返回提供商列表") }
                     ProviderAvatar(
                         name = name.ifBlank {
                             providerAddTemplates.firstOrNull { it.id == id }?.name ?: "新提供商"

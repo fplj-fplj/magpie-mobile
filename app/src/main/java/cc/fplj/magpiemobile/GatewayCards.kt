@@ -102,7 +102,7 @@ internal fun GatewayKeysCard(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("已登记 · ${keysState.keys.size}", style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.weight(1f).semantics { heading() })
-            IconButton(enabled = !keysState.loading, onClick = { notice = ""; viewModel.refresh() }) {
+            AppIconButton(enabled = !keysState.loading, onClick = { notice = ""; viewModel.refresh() }) {
                 AppIcon(AppSymbol.REFRESH, description = "刷新列表")
             }
         }

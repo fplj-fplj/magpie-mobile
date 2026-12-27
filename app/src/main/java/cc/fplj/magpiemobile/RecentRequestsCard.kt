@@ -78,7 +78,7 @@ internal fun RequestActivity(
     ContentCard {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("近期请求", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-            if (clientReady) IconButton(
+            if (clientReady) AppIconButton(
                 enabled = !state.loading, onClick = { onRefresh(state.requestLimit) },
             ) { AppIcon(AppSymbol.REFRESH, description = "刷新近期请求") }
         }

@@ -4,17 +4,16 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <group
-        android:scaleX="2.1"
-        android:scaleY="2.1"
-        android:translateX="28.8"
-        android:translateY="28.8">
-        <path
-            android:fillColor="@android:color/transparent"
-            android:strokeColor="@color/launcher_foreground"
-            android:strokeWidth="1.6"
-            android:strokeLineCap="round"
-            android:strokeLineJoin="round"
-            android:pathData="M5,3 L19,3 L19,9 L5,9 Z M5,15 L19,15 L19,21 L5,21 Z M8,6 L8.1,6 M8,18 L8.1,18 M12,9 L12,15" />
-    </group>
+    <!-- Negative spaces leave the two status lights and slots visible when Android tints the alpha mask. -->
+    <path
+        android:fillColor="@color/launcher_foreground"
+        android:pathData="M51.5,49 H56.5 V59 H51.5 Z" />
+    <path
+        android:fillColor="@color/launcher_accent"
+        android:fillType="evenOdd"
+        android:pathData="M39,30 H69 Q78,30 78,39 V41 Q78,50 69,50 H39 Q30,50 30,41 V39 Q30,30 39,30 Z M44.5,40 A3.5,3.5 0,1 1,37.5,40 A3.5,3.5 0,1 1,44.5,40 Z M60,37.5 H68 A2.5,2.5 0,1 1,68,42.5 H60 A2.5,2.5 0,1 1,60,37.5 Z" />
+    <path
+        android:fillColor="@color/launcher_foreground"
+        android:fillType="evenOdd"
+        android:pathData="M39,58 H69 Q78,58 78,67 V69 Q78,78 69,78 H39 Q30,78 30,69 V67 Q30,58 39,58 Z M44.5,68 A3.5,3.5 0,1 1,37.5,68 A3.5,3.5 0,1 1,44.5,68 Z M60,65.5 H68 A2.5,2.5 0,1 1,68,70.5 H60 A2.5,2.5 0,1 1,60,65.5 Z" />
 </vector>

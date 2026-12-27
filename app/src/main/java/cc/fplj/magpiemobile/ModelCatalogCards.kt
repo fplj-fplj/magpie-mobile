@@ -36,7 +36,7 @@ internal fun ModelCatalogCard(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("聊天模型", modifier = Modifier.weight(1f).semantics { heading() },
                 style = MaterialTheme.typography.titleLarge)
-            IconButton(
+            AppIconButton(
                 enabled = ready && idle && !shell.loadingModels,
                 onClick = refresh,
             ) { AppIcon(AppSymbol.REFRESH, description = "刷新模型列表") }
@@ -131,10 +131,10 @@ private fun ReferenceModelList(state: UsageUiState, onLoad: () -> Unit, onClose:
         Column(verticalArrangement = Arrangement.spacedBy(UiSpacing.small)) {
             if (!compact) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("参考目录", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-                IconButton(onClick = onLoad, enabled = !state.catalogLoading) {
+                AppIconButton(onClick = onLoad, enabled = !state.catalogLoading) {
                     AppIcon(AppSymbol.REFRESH, description = "重新读取参考目录")
                 }
-                IconButton(onClick = onClose) { AppIcon(AppSymbol.CLOSE, description = "关闭参考目录") }
+                AppIconButton(onClick = onClose) { AppIcon(AppSymbol.CLOSE, description = "关闭参考目录") }
             }
             ListSearchField(search, { search = it }, "搜索模型、ID 或厂商", Modifier.testTag("reference-search"))
             if (state.catalogLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -196,7 +196,7 @@ private fun ReferenceModelRow(model: CatalogModel) {
                 if (detail.isNotEmpty()) Text(detail.joinToString(" · "), style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            IconButton(onClick = {
+            AppIconButton(onClick = {
                 try {
                     clipboard.setText(AnnotatedString(model.id))
                     copied = true
@@ -204,7 +204,7 @@ private fun ReferenceModelRow(model: CatalogModel) {
                     Toast.makeText(context, "无法复制模型 ID。", Toast.LENGTH_SHORT).show()
                 }
             }) {
-                AppIcon(if (copied) AppSymbol.CHECK else AppSymbol.COPY,
+                CopyResultIcon(copied,
                     description = if (copied) "已复制模型 ID" else "复制模型 ID ${model.id}")
             }
         }

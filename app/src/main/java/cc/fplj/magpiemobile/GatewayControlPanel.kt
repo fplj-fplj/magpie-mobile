@@ -289,7 +289,7 @@ private fun GatewayMetrics(count: Int?) {
                     Text(if (copied) "已复制接入地址" else "本机接入地址", style = MaterialTheme.typography.labelSmall)
                     Text(GATEWAY_BASE_URL, style = MaterialTheme.typography.labelMedium)
                 }
-                IconButton(
+                AppIconButton(
                     onClick = {
                         try {
                             clipboard.setText(AnnotatedString(GATEWAY_BASE_URL))
@@ -300,7 +300,7 @@ private fun GatewayMetrics(count: Int?) {
                     },
                     modifier = Modifier.testTag("gateway-copy-url"),
                 ) {
-                    AppIcon(if (copied) AppSymbol.CHECK else AppSymbol.COPY,
+                    CopyResultIcon(copied,
                         description = if (copied) "已复制接入地址" else "复制接入地址")
                 }
             }

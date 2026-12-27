@@ -107,14 +107,14 @@ internal fun ChatProfileCard(
                     Text("新建预设")
                 }
                 if (active != ChatProfile.DEFAULT) {
-                    IconButton(
+                    AppIconButton(
                         enabled = profileState.canWriteProfiles, onClick = {
                             viewModel.clearNotice()
                             viewModel.updateEditor(ChatProfileFormState.edit(active))
                         },
                     ) { AppIcon(AppSymbol.EDIT, description = "编辑预设") }
                     if (active.id != ChatProfile.DEFAULT.id) {
-                        IconButton(enabled = profileState.canWriteProfiles, onClick = { deleting = active }) {
+                        AppIconButton(enabled = profileState.canWriteProfiles, onClick = { deleting = active }) {
                             AppIcon(AppSymbol.DELETE, description = "删除预设")
                         }
                     }
@@ -193,7 +193,7 @@ private fun ProfileEditor(
         )
         TextButton(onClick = { more = !more }, modifier = Modifier.heightIn(min = UiSpacing.touch)) {
             Text(if (more) "收起参数" else "更多参数")
-            AppIcon(if (more) AppSymbol.UP else AppSymbol.DOWN)
+            DisclosureIcon(expanded = more)
         }
         if (more) {
             val probabilityError = form.error == ChatProfileFormState.TOP_P_ERROR

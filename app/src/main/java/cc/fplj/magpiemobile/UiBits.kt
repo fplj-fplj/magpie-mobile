@@ -28,7 +28,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -162,7 +161,7 @@ internal fun ListSearchField(
         placeholder = { Text(hint, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         leadingIcon = { AppIcon(AppSymbol.SEARCH) },
         trailingIcon = if (value.isEmpty()) null else ({
-            IconButton(onClick = { onValueChange("") }) {
+            AppIconButton(onClick = { onValueChange("") }) {
                 AppIcon(AppSymbol.CLOSE, description = "清除搜索")
             }
         }),
@@ -385,15 +384,16 @@ internal fun View.findDialogWindow(): Window? {
 
 /** 单色线框图标以 Icon 的主题 tint 着色，无额外图标依赖。 */
 internal enum class AppSymbol(val path: String) {
-    BOOK("M12,6 Q7,3 2,5 L2,18 Q7,16 12,19 Q17,16 22,18 L22,5 Q17,3 12,6 L12,19"),
+    BOOK("M12,6 Q8,3 3,4.5 Q2,4.8 2,6 V17 Q2,18 3,17.8 Q8,16.5 12,19.5 Q16,16.5 21,17.8 Q22,18 22,17 V6 Q22,4.8 21,4.5 Q16,3 12,6 V19.5"),
     OUTLINE("M4,6 H5 M9,6 H20 M4,12 H5 M9,12 H20 M4,18 H5 M9,18 H17"),
     TOP("M5,4 H19 M12,20 V8 M6,14 L12,8 L18,14"),
     ADD("M12,5 L12,19 M5,12 L19,12"),
     EXTERNAL("M13,4 L20,4 L20,11 M20,4 L10,14 M9,5 L4,5 L4,20 L19,20 L19,15"),
-    GATEWAY("M5,3 L19,3 L19,9 L5,9 Z M5,15 L19,15 L19,21 L5,21 Z M8,6 L8.1,6 M8,18 L8.1,18 M12,9 L12,15"),
-    PROVIDERS("M4,4 L10,4 L10,10 L4,10 Z M14,4 L20,4 L20,10 L14,10 Z M4,14 L10,14 L10,20 L4,20 Z M14,14 L20,14 L20,20 L14,20 Z"),
-    CHAT("M4,4 L20,4 L20,16 L10,16 L5,20 L5,16 L4,16 Z M8,8 L16,8 M8,12 L13,12"),
-    MORE("M4,6 L20,6 M4,12 L20,12 M4,18 L20,18 M8,4 L8,8 M16,10 L16,14 M10,16 L10,20"),
+    GATEWAY("M6,3 H18 Q21,3 21,6 V7 Q21,10 18,10 H6 Q3,10 3,7 V6 Q3,3 6,3 Z M6,14 H18 Q21,14 21,17 V18 Q21,21 18,21 H6 Q3,21 3,18 V17 Q3,14 6,14 Z M7,6.5 H7.3 M7,17.5 H7.3 M14,6.5 H17 M14,17.5 H17 M12,10 V14"),
+    PROVIDERS("M15,5.5 A3,3 0,1 1,9,5.5 A3,3 0,1 1,15,5.5 Z M8,18 A3,3 0,1 1,2,18 A3,3 0,1 1,8,18 Z M22,18 A3,3 0,1 1,16,18 A3,3 0,1 1,22,18 Z M10.5,8.1 L6.5,15.4 M13.5,8.1 L17.5,15.4 M8,18 H16"),
+    CHAT("M8,3.5 H16 Q21.5,3.5 21.5,9 V12 Q21.5,17.5 16,17.5 H11 L5,21 V16.6 Q2.5,15.3 2.5,12 V9 Q2.5,3.5 8,3.5 Z M7.5,8.8 H16.5 M7.5,12.4 H13"),
+    MORE("M5,3.5 H8.5 Q10,3.5 10,5 V8.5 Q10,10 8.5,10 H5 Q3.5,10 3.5,8.5 V5 Q3.5,3.5 5,3.5 Z M15.5,3.5 H19 Q20.5,3.5 20.5,5 V8.5 Q20.5,10 19,10 H15.5 Q14,10 14,8.5 V5 Q14,3.5 15.5,3.5 Z M5,14 H8.5 Q10,14 10,15.5 V19 Q10,20.5 8.5,20.5 H5 Q3.5,20.5 3.5,19 V15.5 Q3.5,14 5,14 Z M17.25,14 V20.5 M14,17.25 H20.5"),
+    TUNE("M3,7 H7 M12,7 H21 M3,17 H12 M17,17 H21 M12,7 A2.5,2.5 0,1 1,7,7 A2.5,2.5 0,1 1,12,7 Z M17,17 A2.5,2.5 0,1 1,12,17 A2.5,2.5 0,1 1,17,17 Z"),
     BACK("M14,5 L7,12 L14,19 M7,12 L21,12"),
     PREVIOUS("M15,5 L8,12 L15,19"),
     NEXT("M9,5 L16,12 L9,19"),
@@ -401,31 +401,38 @@ internal enum class AppSymbol(val path: String) {
     USAGE("M4,19 L4,5 M4,19 L21,19 M8,15 L8,11 M13,15 L13,7 M18,15 L18,3"),
     ROUTE("M5,4 L5,14 Q5,19 10,19 L19,19 M5,9 L15,9 Q19,9 19,4 M16,6 L19,3 L22,6 M16,16 L19,19 L16,22"),
     PLUGIN("M8,3 L8,8 M16,3 L16,8 M5,8 L19,8 L19,11 Q19,17 12,17 Q5,17 5,11 Z M12,17 L12,22"),
-    DEVICE("M7,2 L17,2 L17,22 L7,22 Z M10,18 L14,18"),
+    DEVICE("M8,2 H16 Q19,2 19,5 V19 Q19,22 16,22 H8 Q5,22 5,19 V5 Q5,2 8,2 Z M10,18.5 H14"),
     MODELS("M12,2 L22,7 L12,12 L2,7 Z M2,12 L12,17 L22,12 M2,17 L12,22 L22,17"),
     SEARCH("M10.5,4 A6.5,6.5 0,1 1,10.5,17 A6.5,6.5 0,1 1,10.5,4 M15.5,15.5 L21,21"),
     CLOSE("M6,6 L18,18 M6,18 L18,6"),
     OPTIONS("M5,12 L5.3,12 M12,12 L12.3,12 M19,12 L19.3,12"),
     EDIT("M4,16 L16,4 Q17,3 18,4 L20,6 Q21,7 20,8 L8,20 L3,21 Z M14,6 L18,10"),
     DELETE("M3,6 L21,6 M9,6 L9,3 L15,3 L15,6 M6,6 L7,21 L17,21 L18,6 M10,10 L10,17 M14,10 L14,17"),
-    COPY("M9,8 L20,8 L20,21 L9,21 Z M5,16 L4,16 L4,3 L15,3 L15,4"),
+    COPY("M10.5,8 H18.5 Q21,8 21,10.5 V18.5 Q21,21 18.5,21 H10.5 Q8,21 8,18.5 V10.5 Q8,8 10.5,8 Z M4.5,15.5 Q3,15 3,13 V5.5 Q3,3 5.5,3 H13 Q15,3 15.5,4.5"),
     CHECK("M4,12 L10,18 L20,6"),
     HISTORY("M3,5 L3,10 L8,10 M3,10 A9,9 0,1 1,4,16 M12,7 L12,12 L15,14"),
     REFRESH("M3,5 L3,10 L8,10 M21,19 L21,14 L16,14 M3,10 A9,9 0,0 1,20,8 M21,14 A9,9 0,0 1,4,16"),
-    SEND("M12,20 L12,4 M5,11 L12,4 L19,11"),
-    STOP("M7,7 L17,7 L17,17 L7,17 Z"),
+    SEND("M12,20 V4 M4.5,11.5 L12,4 L19.5,11.5"),
+    STOP("M8,6 H16 Q18,6 18,8 V16 Q18,18 16,18 H8 Q6,18 6,16 V8 Q6,6 8,6 Z"),
     DOWN("M5,9 L12,16 L19,9"),
     UP("M5,15 L12,8 L19,15"),
 }
 
 @Composable
-internal fun AppIcon(symbol: AppSymbol, modifier: Modifier = Modifier, description: String? = null) {
-    val vector = remember(symbol) {
+internal fun AppIcon(
+    symbol: AppSymbol,
+    modifier: Modifier = Modifier,
+    description: String? = null,
+    selected: Boolean = false,
+) {
+    val vector = remember(symbol, selected) {
         ImageVector.Builder(symbol.name, 24.dp, 24.dp, 24f, 24f).apply {
             addPath(
                 pathData = PathParser().parsePathString(symbol.path).toNodes(),
-                fill = if (symbol == AppSymbol.STOP) SolidColor(Color.Black) else null,
-                stroke = SolidColor(Color.Black), strokeLineWidth = 1.6f,
+                fill = if (symbol == AppSymbol.STOP || selected) SolidColor(Color.Black) else null,
+                fillAlpha = if (selected) 0.16f else 1f,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = if (selected || symbol == AppSymbol.SEND) 2f else 1.7f,
                 strokeLineCap = androidx.compose.ui.graphics.StrokeCap.Round,
                 strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round,
             )

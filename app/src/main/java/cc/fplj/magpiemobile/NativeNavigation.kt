@@ -2,6 +2,9 @@ package cc.fplj.magpiemobile
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -11,6 +14,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.heading
@@ -31,6 +37,7 @@ import cc.fplj.magpiemobile.core.EnginePaths
 import cc.fplj.magpiemobile.core.GatewayEngineController
 import cc.fplj.magpiemobile.preferences.AppPage
 import cc.fplj.magpiemobile.theme.UiSpacing
+import cc.fplj.magpiemobile.theme.UiMotion
 
 private data class DashboardRoute(val page: AppPage, val section: GatewaySection? = null) {
     val saveableKey: String get() = page.name + "/" + (section?.name ?: "HOME")
@@ -207,7 +214,7 @@ fun Dashboard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(UiSpacing.small),
                     ) {
-                        if (section != null) IconButton(enabled = !providerBusy, onClick = { back() }) {
+                        if (section != null) AppIconButton(enabled = !providerBusy, onClick = { back() }) {
                             AppIcon(AppSymbol.BACK, description = "返回${pageTitle(shell.page)}")
                         } else AppIcon(AppSymbol.GATEWAY)
                         Column(Modifier.weight(1f)) {
@@ -232,8 +239,8 @@ fun Dashboard(
                                 else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         if (chatPage) {
-                            IconButton(onClick = { chatSettings = true }) {
-                                AppIcon(AppSymbol.MORE, description = "模型与对话配置")
+                            AppIconButton(onClick = { chatSettings = true }) {
+                                AppIcon(AppSymbol.TUNE, description = "模型与对话配置")
                             }
                         }
                     }
@@ -252,33 +259,13 @@ fun Dashboard(
         },
         bottomBar = {
             if (!imeVisible) {
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow, tonalElevation = 0.dp) {
-                    AppPage.entries.forEach { page ->
-                        NavigationBarItem(
-                            selected = shell.page == page,
-                            enabled = !providerBusy,
-                            onClick = {
-                                if (!providerBusy) {
-                                    if (shell.page == page) {
-                                        if (page == AppPage.GATEWAY) gatewaySectionName = null
-                                        if (page == AppPage.MORE) moreSectionName = null
-                                    }
-                                    appShell.selectPage(page)
-                                }
-                            },
-                            icon = { AppIcon(when (page) {
-                                AppPage.GATEWAY -> AppSymbol.GATEWAY
-                                AppPage.PROVIDERS -> AppSymbol.PROVIDERS
-                                AppPage.CHAT -> AppSymbol.CHAT
-                                AppPage.MORE -> AppSymbol.MORE
-                            }) },
-                            label = { Text(pageTitle(page)) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                selectedTextColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                            ),
-                        )
+                AppNavigationBar(shell.page, enabled = !providerBusy) { page ->
+                    if (!providerBusy) {
+                        if (shell.page == page) {
+                            if (page == AppPage.GATEWAY) gatewaySectionName = null
+                            if (page == AppPage.MORE) moreSectionName = null
+                        }
+                        appShell.selectPage(page)
                     }
                 }
             }
@@ -480,6 +467,52 @@ fun Dashboard(
                     ChatProfileCard(profileViewModel, profileState)
                 }
             }
+        }
+    }
+}
+
+@Composable
+internal fun AppNavigationBar(current: AppPage, enabled: Boolean, onSelect: (AppPage) -> Unit) {
+    val view = LocalView.current
+    val colors = MaterialTheme.colorScheme
+    NavigationBar(containerColor = colors.surfaceContainerLow, tonalElevation = 0.dp) {
+        AppPage.entries.forEach { page ->
+            val selected = page == current
+            val interactions = remember { MutableInteractionSource() }
+            val scale = animateFloatAsState(
+                targetValue = if (selected) 1.08f else 1f,
+                animationSpec = tween(UiMotion.release, easing = UiMotion.easing), label = "tab-icon",
+            )
+            val symbol = when (page) {
+                AppPage.GATEWAY -> AppSymbol.GATEWAY
+                AppPage.PROVIDERS -> AppSymbol.PROVIDERS
+                AppPage.CHAT -> AppSymbol.CHAT
+                AppPage.MORE -> AppSymbol.MORE
+            }
+            NavigationBarItem(
+                selected = selected,
+                enabled = enabled,
+                modifier = Modifier.testTag("nav-${page.name}"),
+                interactionSource = interactions,
+                onClick = {
+                    if (!selected) view.selectionTick()
+                    onSelect(page)
+                },
+                icon = {
+                    PressFeedback(interactions) {
+                        AppIcon(symbol, Modifier.graphicsLayer {
+                            scaleX = scale.value
+                            scaleY = scale.value
+                        }, selected = selected)
+                    }
+                },
+                label = { Text(pageTitle(page)) },
+                colors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = colors.onPrimaryContainer,
+                    selectedTextColor = colors.primary,
+                    indicatorColor = colors.primaryContainer,
+                ),
+            )
         }
     }
 }

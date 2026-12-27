@@ -490,7 +490,7 @@ private fun GroupHeading(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(UiSpacing.small),
         ) {
-            AppIcon(if (collapsed) AppSymbol.NEXT else AppSymbol.DOWN, description = null)
+            DisclosureIcon(expanded = !collapsed, sideways = true)
             Text(
                 title,
                 modifier = Modifier.weight(1f),
