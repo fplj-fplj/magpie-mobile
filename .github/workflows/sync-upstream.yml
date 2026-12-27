@@ -15,6 +15,11 @@ on:
         required: false
         default: ''
         type: string
+      preview_only:
+        description: Check adaptation and upload the proposed changes without pushing or publishing
+        required: false
+        default: false
+        type: boolean
   repository_dispatch:
     types: [magpie-upstream-sync]
 
@@ -110,6 +115,7 @@ jobs:
             --previous-tag "$PREVIOUS_TAG" \
             --previous-revision "$PREVIOUS_REVISION" \
             --format github-output >> "$GITHUB_OUTPUT"
+          git diff --binary -- RELEASE_NOTES.md app/build.gradle.kts patches/mobile/manifest.json upstream.lock.properties > build-tmp/upstream-sync/candidate.patch
 
       - name: Upload sync report and exact adaptation patch
         if: always() && steps.detect.outputs.update_available == 'true'
@@ -120,7 +126,7 @@ jobs:
           if-no-files-found: error
 
       - name: Open or update a conflict issue
-        if: steps.adapt.outputs.code == '2'
+        if: steps.adapt.outputs.code == '2' && !inputs.preview_only
         run: |
           set -euo pipefail
           title="上游同步冲突：${{ steps.detect.outputs.tag }}"
@@ -164,7 +170,7 @@ jobs:
 
       - name: Create and push the adaptation branch
         id: branch
-        if: steps.adapt.outcome == 'success' && steps.adapt.outputs.code == '0'
+        if: steps.adapt.outcome == 'success' && steps.adapt.outputs.code == '0' && !inputs.preview_only
         env:
           UPSTREAM_TAG: ${{ steps.detect.outputs.tag }}
           BASE_SHA: ${{ steps.source.outputs.sha }}
@@ -190,7 +196,7 @@ jobs:
 
       - name: Resume an adapted candidate whose publication was interrupted
         id: recovery
-        if: steps.detect.outputs.update_available != 'true'
+        if: steps.detect.outputs.update_available != 'true' && !inputs.preview_only
         env:
           UPSTREAM_TAG: ${{ steps.detect.outputs.tag }}
         run: |
