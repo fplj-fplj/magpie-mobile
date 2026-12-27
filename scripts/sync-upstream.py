@@ -1178,6 +1178,11 @@ def adapt_upstream(
                 for path in conflict_files
             }
             if conflict_files or unmerged:
+                # Temporary worktrees are removed below. Retain each unresolved source for review.
+                for path in conflict_files:
+                    if path in required_paths and markers.get(path):
+                        atomic_write(APPLIER.safe_path(report_path.parent, "conflicts/" + path),
+                                     APPLIER.read_regular(new_tree, path))
                 report = make_conflict_report(
                     lock=lock,
                     target_tag=target_tag,
