@@ -1,3 +1,11 @@
+## Magpie-Mobile 0.1.90-upstream-v0.1.7858（自动同步候选）
+
+- 上游核心：`v0.1.6572` → `v0.1.7858`。
+- 上游 revision：`4f39ff2d8ead6f53c5de8dba0403d92046b48519` → `cd7c90c6ec1c7793a4b839f9903126bea140752f`。
+- Android 宿主核心：`0.1.7858-androidhost.4`；应用 versionName `0.1.90-upstream-v0.1.7858`，versionCode `91`。
+- 自动适配保留维护分支既有 Android 宿主策略；实际兼容性以候选提交的 Actions 结果为准。
+- 自动发布门禁：候选提交须通过 GitHub Actions 的同提交最新 Validation attempt，其中 `regression` 与 `runtime-emulator` 均实际成功；固定签名、APK／核心载荷与发布附件 SHA-256 核对无误后方可发布 Release。任何验证失败均停止发布。
+
 ## Magpie-Mobile 0.1.89-upstream-v0.1.6572
 
 - 修复选择部分模型后点击发送立即失败的问题。包含空格、@、方括号或超长的模型 ID 可原样发送。无法安全写入本机历史的模型标识统一隐藏。
