@@ -664,6 +664,61 @@ class UpstreamSyncTests(unittest.TestCase):
             "const r = await api(\"backup/export\", body);\n",
         ))
 
+    def test_upstream_desktop_keys_and_visitor_routes_stay_guarded(self):
+        visitors = "\tif ownCallback(r) || visitorRunOf(r) != nil {\n"
+        host = "\tif !mobilepolicy.Enabled && ownCallback(r) {\n"
+        self.assertEqual("\tif !mobilepolicy.Enabled && (ownCallback(r) || visitorRunOf(r) != nil) {\n",
+                         sync.merge_android_lan_guard(visitors, host))
+        self.assertIsNone(sync.merge_android_lan_guard(visitors.replace("ownCallback", "other"), host))
+        local = "\tif !remote && !wslKeyed && KeyHere() {\n\t\tif r2, ok := localKeyed(r); ok || appKey {\n"
+        guarded = local.replace("if !remote", "if !mobilepolicy.Enabled && !remote")
+        old = guarded.replace(" || appKey", "")
+        self.assertEqual(guarded, sync.merge_android_lan_guard(local, old))
+        self.assertIsNone(sync.merge_android_lan_guard(local.replace("appKey", "unknownKey"), old))
+
+    def test_provider_parse_retains_android_revision_and_upstream_index(self):
+        path = "internal/provider/provider.go"
+        source = self.repo / path
+        source.parent.mkdir(parents=True, exist_ok=True)
+        mobile = ("\terr := json.Unmarshal(mobileProviderJSON(bytes.TrimPrefix(b, utf8BOM)), &f)\n"
+                  "\tf.mobileRevision = mobileFileRevision(b)\n")
+        index = "\tf.inPlace = inPlace(f.Providers)\n"
+        conflict = ("<<<<<<< ours\n\terr := json.Unmarshal(bytes.TrimPrefix(b, utf8BOM), &f)\n"
+                    + index + "=======\n" + mobile + ">>>>>>> theirs\n")
+        source.write_text(conflict)
+        self.assertEqual(path, sync.auto_resolve_conflict_file(self.repo, path))
+        self.assertEqual(mobile + index, source.read_text())
+        source.write_text(conflict.replace("inPlace(f.Providers)", "anotherIndex()"))
+        self.assertIsNone(sync.auto_resolve_conflict_file(self.repo, path))
+
+    def test_folded_export_keeps_desktop_results_and_android_download(self):
+        helpers = "const usageDaysRow = () => {};\nfunction foldTo(ed, e) {\n}\n"
+        bridge = "async function androidHostBackupDownload(body) {\n}\nfunction androidHostBackupFormActive(ed) {\n}\n"
+        self.assertEqual(helpers + bridge, sync.merge_android_backup_export_handler(helpers, bridge))
+        checks = "    if (!p1.value) return;\n    if (p1.value !== p2.value) return;\n"
+        busy = '    go.classList.add("busy");\n    try {\n'
+        fields = ("pass: p1.value, keys: keys.checked, library: lib.checked, skills: sk.checked, "
+                  "mcp: mcp.checked, memory: mem.checked, usage: use.checked, signIns: si.checked, "
+                  "moveSignIns: si.checked && mv.checked, agentFiles: af.checked")
+        results = '      const lines = [r.path];\n      if (r.signInsMoved?.length) lines.push("moved");\n'
+        desktop = ("  go.onclick = async (e) => {\n" + checks + "    const fold = foldTo(ed, e);\n"
+                   + busy + '      const r = await api("backup/export", { ' + fields + ' });\n' + results)
+        guarded = fields.replace("moveSignIns: ", "moveSignIns: window.bootPrefs?.androidHost !== true && ")
+        mobile = ("  go.onclick = async () => {\n    if (go.disabled) return;\n" + checks
+                  + "    go.disabled = true;\n" + busy + "      const body = {\n        "
+                  + guarded.replace(", ", ",\n        ") + ",\n      };\n"
+                  + "      if (window.bootPrefs?.androidHost === true) {\n"
+                  + "        const save = await androidHostBackupDownload(body);\n        return;\n      }\n"
+                  + '      const r = await api("backup/export", body);\n'
+                  + "      ed.replaceChildren(r.path);\n      if (r.signInsMoved?.length) ed.append(msg);\n")
+        merged = sync.merge_android_backup_export_handler(desktop, mobile)
+        self.assertTrue(merged.endswith(results))
+        self.assertIn("const fold = foldTo(ed, e);", merged)
+        self.assertIn("if (go.disabled) return;", merged)
+        self.assertIn("moveSignIns: window.bootPrefs?.androidHost !== true", merged)
+        self.assertLess(merged.index("await androidHostBackupDownload"), merged.index("await api"))
+        self.assertIsNone(sync.merge_android_backup_export_handler(desktop.replace("use.checked", "newField"), mobile))
+
     def test_finalize_regenerates_from_reviewed_worktree(self):
         _, target_revision, target = self.make_fixture(conflict=True)
         code, report = self.adapt(target_revision)

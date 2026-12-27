@@ -6,7 +6,11 @@
 
 默认分支上的 `Sync stable Magpie upstream` 每六小时检查一次已正式发布的稳定版本（UTC 的 00:17、06:17、12:17、18:17；GitHub 的定时调度可能延迟）。`MAGPIE_UPSTREAM_SYNC_ENABLED=true` 启用定时任务；手动运行同一工作流也执行完整链路。
 
-1. 从维护分支 `rikkahub-provider-layout` 读取锁文件，固定目标 tag 的完整 revision，三方合并 Android host 适配并验证源码和 overlay 的 SHA-256。无法识别的合并冲突保留报告并停止。
+维护分支保存 Android 适配代码和上一次同步的基线。每次定时运行都重新查询上游 `releases/latest`，手动运行时将 `target_tag` 留空也会跟踪最新稳定版。锁文件记录单次构建使用的完整提交，供校验与复现。后续移动端改动也应在验证后快进到维护分支，避免下次同步遗漏这些改动。
+
+手动勾选 `preview_only` 可以只预演合并、版本生成和适配包检查。预演不会提交、创建问题或发布。发现更新时可从运行附件下载报告、适配补丁，以及成功时的 `candidate.patch` 或合并冲突时带标记的源码。
+
+1. 从维护分支 `rikkahub-provider-layout` 读取锁文件，解析新版本 tag 的完整 revision，三方合并 Android host 适配并验证源码和 overlay 的 SHA-256。无法识别的合并冲突保留报告并停止。
 2. 自动递增应用 `versionCode` 和移动端版本 patch，更新上游版本后缀与本次 Release 说明。候选分支同时包含目标 tag 和维护分支基线 SHA；重复运行只复用内容及父提交相同的候选，避免覆盖已有修改。
 3. 显式派发候选完整提交的 `Validation`，等待最新可信 attempt 的 `regression` 与 `runtime-emulator` 均实际执行成功。失败、跳过、旧提交或旧 attempt 均不满足门禁。
 4. 确认维护分支仍在生成时的基线，以普通 fast-forward 推进到已验证候选。基线变化或非 fast-forward 均停止，不强制覆盖。若 push 触发了新一轮 Validation，再等待同提交最新 attempt 成功。

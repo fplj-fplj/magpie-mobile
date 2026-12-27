@@ -508,6 +508,12 @@ function fixture(androidHost, response = {}, faults = {}) {
       nodes.push(this);
     }
     get children() { return this.childNodes.filter((node) => node.tag !== null); }
+    closest(selector) {
+      for (let node = this; node; node = node.parentElement) {
+        if (node.matches(selector)) return node;
+      }
+      return null;
+    }
     get textContent() { return this._text + this.childNodes.map((node) => node.textContent).join(""); }
     set textContent(text) {
       for (const node of this.childNodes) node.parentElement = null;
@@ -598,6 +604,7 @@ function fixture(androidHost, response = {}, faults = {}) {
       return [fold, inner];
     },
     renderSync() {},
+    scrollOnPurpose: () => false, // synthetic clicks do not scroll the view
     api: async (...args) => { apiCalls.push(args); return { path: "~/desktop.magpie-backup" }; },
     fetch: async (url, options) => {
       requests.push({ url, options });
