@@ -13,6 +13,18 @@ class SessionStoreTest {
     lateinit var tmp: File
 
     @Test
+    fun chatHistoryLabelReservesRoomForAllOutcomesWithoutTruncatingIds() {
+        val longest = "m".repeat(256 - "chat::fallback".length)
+        assertEquals("chat:$longest", SessionRecord.chatEngine(longest))
+        assertTrue(SessionRecord.engineIsIdentifier(SessionRecord.chatEngine(longest) + ":fallback"))
+        assertEquals("chat:redacted", SessionRecord.chatEngine(longest + "x"))
+        assertEquals("chat:provider/model-1.0", SessionRecord.chatEngine("provider/model-1.0"))
+        for (model in listOf("team/model name", "a/b@c", "https://private", "sk-private", "provider/api_key")) {
+            assertEquals("chat:redacted", SessionRecord.chatEngine(model))
+        }
+    }
+
+    @Test
     fun appendAndReadRoundTrip() {
         val store = SessionStore(File(tmp, "chat.jsonl"))
         store.append(SessionRecord(1_700_000_000_000, "user", "chat", "你好"))

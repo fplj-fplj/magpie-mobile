@@ -13,11 +13,6 @@ import java.nio.charset.CodingErrorAction
 
 internal object ChatRecordPolicy {
     private val httpFailure = Regex("HTTP [1-5][0-9]{2}")
-    private val sensitiveEngine = Regex("(?i)(cookie|bearer|authorization|api[_-]?key|access[_-]?token|(^|[:/])sk-)")
-
-    fun engineIsIdentifier(engine: String): Boolean = engine.length <= 256 &&
-        !engine.contains("://") && !sensitiveEngine.containsMatchIn(engine) &&
-        engine.all { it.isLetterOrDigit() || it in "._:/+-" }
 
     fun safeFailure(text: String): Boolean {
         if (httpFailure.matches(text)) return true
@@ -42,7 +37,7 @@ internal object ChatRecordPolicy {
             if (json.has("engine") && json.get("engine") !is String) return null
             if (json.has("reasoning") && json.get("reasoning") !is String) return null
             if (record.role !in setOf("user", "assistant", "error", "system")) return null
-            if (!engineIsIdentifier(record.engine)) return null
+            if (!SessionRecord.engineIsIdentifier(record.engine)) return null
             // Old error records are never inference input, but must not become an
             // archive of arbitrary upstream response bodies either.
             if (record.role == "error" && !safeFailure(record.text) &&

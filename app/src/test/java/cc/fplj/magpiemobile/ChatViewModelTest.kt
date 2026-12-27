@@ -513,15 +513,77 @@ class ChatViewModelTest {
         }
     }
 
+    @Test fun opaqueCatalogIdsReachGatewayUnchangedWithoutBlockingRoomOrLeakingIntoHistory() {
+        Probe().use { probe ->
+            val vm = vm { lease(probe.config) }
+            probe.release.countDown()
+            val models = listOf("GPT-6.3 Astra", "provider@work/model[1m]", "m".repeat(250), "provider/sk-private")
+            models.forEachIndexed { index, model ->
+                vm.editDraft("test $index")
+                vm.send(model, SESSION_A)
+                val sent = settled(vm)
+                assertEquals(index + 1, probe.requests.get())
+                assertEquals(model, requestBody(probe, index).getValue("model").jsonPrimitive.content)
+                assertEquals("", sent.draft)
+                assertEquals(2 * (index + 1), sent.messages.size)
+                val pair = sent.messages.takeLast(2)
+                assertEquals(listOf("test $index", "answer"), pair.map { it.text })
+                assertEquals(listOf("chat:redacted", "chat:redacted:stream"), pair.map { it.engine })
+                assertTrue(pair.all { it.state == "SUCCEEDED" })
+            }
+        }
+    }
+
+    @Test fun localFailureDistinguishesUnsentDraftFromReplyThatCouldNotBeSaved() {
+        for (failBegin in listOf(true, false)) {
+            Probe().use { probe ->
+                val vm = vm(turnStore = { repository, id ->
+                    val real = repository.turnStore(id)
+                    object : ChatTurnStore by real {
+                        override fun begin(user: SessionRecord): String {
+                            if (failBegin) throw SQLiteException("private storage details")
+                            return real.begin(user)
+                        }
+
+                        override fun complete(turnId: String, assistant: SessionRecord) {
+                            throw SQLiteException("private storage details")
+                        }
+                    }
+                }) { lease(probe.config) }
+                probe.release.countDown()
+                vm.editDraft("test")
+                vm.send("provider/model", SESSION_A)
+                val failed = settled(vm)
+                assertEquals("test", failed.draft)
+                assertFalse(failed.notice.contains("private"))
+                if (failBegin) {
+                    assertEquals(0, probe.requests.get())
+                    assertTrue(failed.messages.isEmpty())
+                    assertTrue(failed.notice.contains("消息未发出"))
+                    assertFalse(failed.notice.contains("额度"))
+                } else {
+                    assertEquals(1, probe.requests.get())
+                    assertEquals("answer", failed.partial)
+                    assertTrue(failed.notice.contains("未能保存到本机"))
+                    assertTrue(failed.notice.contains("额度"))
+                    assertEquals(listOf("user", "error"), failed.messages.map { it.role })
+                }
+            }
+        }
+    }
+
     @Test fun failedStreamKeepsDraftAndDoesNotReplayOnRefreshOrRecreation() {
         Probe(success = false, reasoning = "尚未完成的思考").use { probe ->
             val vm = vm { lease(probe.config) }
             vm.editDraft("retry only by user")
-            vm.send("provider/model", SESSION_A)
+            vm.send("team/model[1m]", SESSION_A)
             assertTrue(probe.started.await(10, TimeUnit.SECONDS))
             probe.release.countDown(); settled(vm)
             assertEquals("retry only by user", vm.state.value.draft)
             assertTrue(vm.state.value.notice.contains("未自动重发"))
+            assertTrue(vm.state.value.notice.contains("回复流提前结束"))
+            assertEquals(listOf("chat:redacted", "chat:redacted:stream"), vm.state.value.messages.map { it.engine })
+            assertTrue(vm.state.value.messages.all { it.state == "FAILED" })
             assertEquals("尚未完成的思考", vm.state.value.partialReasoning)
             assertEquals("answer", vm.state.value.partial)
             assertEquals(1, probe.requests.get())

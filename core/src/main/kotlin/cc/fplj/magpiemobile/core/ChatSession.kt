@@ -25,17 +25,18 @@ class ChatSession(
 
     /** 发送一轮：记录 user → 请求 → 记录 assistant；失败记录 error 标记并抛出。 */
     fun send(text: String, model: String = defaultModel): String {
-        store.append(SessionRecord(now(), "user", engineId(model), text))
+        val engine = SessionRecord.chatEngine(model)
+        store.append(SessionRecord(now(), "user", engine, text))
         history.add(ChatClient.Message("user", text))
         try {
             val raw = chat.complete(model, history.toList())
             val completion = extractCompletion(raw)
             history.add(ChatClient.Message("assistant", completion.content))
-            store.append(SessionRecord(now(), "assistant", engineId(model), completion.content,
+            store.append(SessionRecord(now(), "assistant", engine, completion.content,
                 reasoning = completion.reasoning))
             return completion.content
         } catch (e: ChatException) {
-            store.append(SessionRecord(now(), "error", engineId(model), "HTTP " + e.httpCode))
+            store.append(SessionRecord(now(), "error", engine, "HTTP " + e.httpCode))
             throw e
         }
     }
@@ -44,8 +45,6 @@ class ChatSession(
     fun reset() {
         history.clear()
     }
-
-    private fun engineId(model: String): String = "chat:" + model
 
     companion object {
         private val json = Json { ignoreUnknownKeys = true }

@@ -6,7 +6,11 @@
 
 当前稳定 Latest 为 0.1.81；请从 [GitHub Latest Release](https://github.com/fplj-fplj/magpie-mobile/releases/latest) 获取当前 tag 与 APK。以下是最近一条详细验收记录，当前仅作历史证据。
 
-## 预发布候选 0.1.88-upstream-v0.1.6572
+## 预发布候选 0.1.89-upstream-v0.1.6572
+
+修复部分模型在发送前因本机历史标签限制而失败的问题。聊天使用网关提供的完整模型 ID，历史记录会隐藏不适合保存的标识。发送失败时，提示会区分消息未发出、回复中断和本机保存失败。
+
+## [0.1.88 预发布](https://github.com/fplj-fplj/magpie-mobile/releases/tag/v0.1.88-upstream-v0.1.6572-eb94bb7a)
 
 更新桌面图标和底部导航，增加按压、复制成功和展开反馈，缩短返回动画。切换页面、调整阅读字号和定位章节的触感遵循 Android 系统设置。
 
