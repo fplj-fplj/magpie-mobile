@@ -267,7 +267,7 @@ jobs:
             build-tmp/test-core-x86_64.sha256
             build-tmp/test-core-x86_64-build-info.txt
             build-tmp/bun-x86_64.zip
-          key: ${{ runner.os }}-androidhost-x86_64-go${{ steps.upstream.outputs.go_version }}-ndk${{ steps.ndk.outputs.version }}-${{ steps.upstream.outputs.revision }}-${{ hashFiles('patches/mobile/**', 'upstream.lock.properties', 'scripts/apply-mobile-core.py', 'scripts/read-upstream-lock.py', 'scripts/build-android-test-runtime.sh') }}
+          key: ${{ runner.os }}-androidhost-x86_64-go${{ steps.upstream.outputs.go_version }}-ndk${{ steps.ndk.outputs.version }}-${{ steps.upstream.outputs.revision }}-${{ hashFiles('patches/mobile/**', 'upstream.lock.properties', 'scripts/android-go-compat.sh', 'scripts/apply-mobile-core.py', 'scripts/read-upstream-lock.py', 'scripts/build-android-test-runtime.sh') }}
 
       - uses: actions/setup-go@v7
         if: steps.test-core-cache.outputs.cache-hit != 'true'

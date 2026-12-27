@@ -94,7 +94,7 @@ jobs:
             build-tmp/magpie-mobile-android-arm64
             build-tmp/mobile-core.sha256
             build-tmp/mobile-core-build-info.txt
-          key: ${{ runner.os }}-androidhost-arm64-go${{ steps.upstream.outputs.go_version }}-ndk${{ steps.ndk.outputs.version }}-${{ steps.upstream.outputs.revision }}-${{ hashFiles('patches/mobile/**', 'upstream.lock.properties', 'scripts/apply-mobile-core.py', 'scripts/read-upstream-lock.py', 'scripts/build-android-release-runtime.sh') }}
+          key: ${{ runner.os }}-androidhost-arm64-go${{ steps.upstream.outputs.go_version }}-ndk${{ steps.ndk.outputs.version }}-${{ steps.upstream.outputs.revision }}-${{ hashFiles('patches/mobile/**', 'upstream.lock.properties', 'scripts/android-go-compat.sh', 'scripts/apply-mobile-core.py', 'scripts/read-upstream-lock.py', 'scripts/build-android-release-runtime.sh') }}
 
       - uses: actions/setup-go@v7
         if: steps.core-cache.outputs.cache-hit != 'true'

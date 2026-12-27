@@ -13,7 +13,8 @@ if [[ "${MAGPIE_CORE_CACHE_HIT:-false}" != true ]]; then
   (
     cd "$upstream_root"
     export CGO_ENABLED=1 GOOS=android GOARCH=arm64 CC="$compiler"
-    go build -trimpath -buildmode=pie -tags nogui,androidhost \
+    source "$OLDPWD/scripts/android-go-compat.sh"
+    go build "${android_go_flags[@]}" -trimpath -buildmode=pie -tags nogui,androidhost \
       -ldflags "-s -w -X main.version=${core_version} -linkmode=external -extldflags=-Wl,-z,max-page-size=16384" \
       -o "$OLDPWD/build-tmp/magpie-mobile-android-arm64" .
   )
