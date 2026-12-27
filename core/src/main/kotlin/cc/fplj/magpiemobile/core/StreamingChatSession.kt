@@ -66,7 +66,8 @@ class StreamingChatSession(
         }
         var pendingUser: PendingUser? = null
         var turnId: String? = null
-        var engine = engineId(model, true)
+        val historyEngine = SessionRecord.chatEngine(model)
+        var engine = "$historyEngine:stream"
         val reasoning = StringBuilder()
         var deadline: Closeable? = null
         try {
@@ -74,7 +75,7 @@ class StreamingChatSession(
             val requestMessages = synchronized(lock) {
                 // begin 必须成功返回，才能把本轮 user 交给网络；失败不调用 fail。
                 turnId = persist {
-                    val user = SessionRecord(now(), "user", engineId(model, false), text)
+                    val user = SessionRecord(now(), "user", historyEngine, text)
                     control.ensureActive()
                     if (turnStore != null) turnStore.begin(user) else {
                         store?.append(user)
@@ -112,7 +113,7 @@ class StreamingChatSession(
                 // Client 只在真正非 2xx HTTP 响应上抛此异常；SSE/回调无法进入降级分支。
                 if (e.httpCode != 405 && e.httpCode != 501) throw e
                 control.ensureActive()
-                engine = engineId(model, false) + ":fallback"
+                engine = "$historyEngine:fallback"
                 val raw = fallback.withRequestControl(control).complete(
                     model = model,
                     messages = requestMessages,
@@ -221,7 +222,4 @@ class StreamingChatSession(
             throw StreamingChatException(StreamingChatFailure.RESPONSE_LIMIT, "")
         }
     }
-
-    private fun engineId(model: String, streamed: Boolean): String =
-        "chat:" + model + if (streamed) ":stream" else ""
 }

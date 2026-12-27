@@ -231,7 +231,7 @@ class ChatRepository(val database: ChatDatabase) {
     private fun validateRecord(record: SessionRecord, role: String) {
         require(record.role == role && record.ts >= 0 && record.text.length <= MAX_MESSAGE_CHARACTERS &&
             record.reasoning.length <= MAX_MESSAGE_CHARACTERS &&
-            ChatRecordPolicy.engineIsIdentifier(record.engine)) {
+            SessionRecord.engineIsIdentifier(record.engine)) {
             "Invalid chat record"
         }
     }

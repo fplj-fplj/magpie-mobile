@@ -30,6 +30,17 @@ data class SessionRecord(
 
     companion object {
         private val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+        private val sensitiveEngine = Regex("(?i)(cookie|bearer|authorization|api[_-]?key|access[_-]?token|(^|[:/])sk-)")
+
+        fun engineIsIdentifier(engine: String): Boolean = engine.length <= 256 &&
+            !engine.contains("://") && !sensitiveEngine.containsMatchIn(engine) &&
+            engine.all { it.isLetterOrDigit() || it in "._:/+-" }
+
+        // Catalog IDs are opaque routing keys. Only the history label is restricted.
+        // Reserve the longest suffix before beginning a turn so its result will also fit.
+        internal fun chatEngine(model: String): String =
+            if (model.length <= 256 && engineIsIdentifier("chat:$model:fallback")) "chat:$model"
+            else "chat:redacted"
 
         fun fromJsonLine(line: String): SessionRecord? {
             return try {

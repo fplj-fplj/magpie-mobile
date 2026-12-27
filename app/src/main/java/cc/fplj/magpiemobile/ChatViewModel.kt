@@ -40,6 +40,32 @@ class ChatLocation(val messageId: Long)
 
 enum class ChatReplyPhase { RECEIVING, STOPPING, FINISHING }
 
+private enum class SendStage { PREPARING, REQUEST, SAVING }
+
+private fun sendFailureNotice(stage: SendStage, error: Exception): String {
+    if (stage == SendStage.PREPARING) {
+        val reason = if (error is ContextLimitException) "上下文达到本机安全上限，请新建会话"
+            else "无法读取或写入本机会话"
+        return "消息未发出（$reason）。草稿已保留。"
+    }
+    val reason = when {
+        stage == SendStage.SAVING -> "已收到回复，但未能保存到本机"
+        error is ChatException -> if (error.httpCode in 200..299) "网关回复格式异常" else "HTTP " + error.httpCode
+        error is StreamingChatException -> when (error.failure) {
+            StreamingChatFailure.RESPONSE_LIMIT -> "响应超过本机接收上限"
+            StreamingChatFailure.DEADLINE_EXCEEDED -> "请求超过本轮等待时限"
+            StreamingChatFailure.SSE_ERROR -> "网关返回流式错误"
+            StreamingChatFailure.EOF_BEFORE_DONE -> "回复流提前结束"
+            StreamingChatFailure.UNEXPECTED_CONTENT_TYPE -> "网关未返回预期的流式响应"
+            StreamingChatFailure.IO_FAILURE -> "与网关通信失败"
+            StreamingChatFailure.CALLBACK_FAILURE -> "本机处理回复失败"
+            StreamingChatFailure.CHAT_FAILURE -> "请求处理失败"
+        }
+        else -> "请求处理失败"
+    }
+    return "$reason。草稿已保留，未自动重发。重新发送可能再次消耗额度。"
+}
+
 data class ChatReplyStatus(val id: Long, val phase: ChatReplyPhase)
 
 data class ChatUiState(
@@ -70,6 +96,7 @@ internal fun cancellableTurnStore(
     onCommitted: () -> Unit = {},
     beforeComplete: () -> Unit = {},
     stoppedBeforeFailure: () -> Boolean = { false },
+    onBegun: () -> Unit = {},
 ): ChatTurnStore = object : ChatTurnStore by base {
     private fun guard() {
         context.ensureActive()
@@ -91,6 +118,7 @@ internal fun cancellableTurnStore(
             }
             throw cancelled
         }
+        onBegun()
         return id
     }
 
@@ -430,6 +458,8 @@ class ChatViewModel internal constructor(
         activeReply.set(active)
         mutable.update { it.copy(sending = true, reply = receiving, partial = "", partialReasoning = "", notice = "") }
         val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            // Room must accept the pending user before the session can contact the gateway.
+            var stage = SendStage.PREPARING
             try {
                 withContext(dispatcher) {
                     val sendContext = coroutineContext
@@ -448,10 +478,12 @@ class ChatViewModel internal constructor(
                     val guardedTurns = cancellableTurnStore(
                         turnStore(repo, selected.id), sendContext,
                         ensureCurrent = ::ensureCurrent,
+                        onBegun = { stage = SendStage.REQUEST },
                         onCommitted = { committed.set(true) },
                         beforeComplete = {
                             // The stop button and entry into the successful save share one boundary.
                             if (!beginFinishing()) throw CancellationException("Reply stopped by user")
+                            stage = SendStage.SAVING
                         },
                         stoppedBeforeFailure = {
                             // Freeze the outcome before writing it so a late tap cannot relabel a failure.
@@ -496,18 +528,8 @@ class ChatViewModel internal constructor(
                 if (!coroutineContext.isActive) throw e
             } catch (e: Exception) {
                 beginFinishing()
-                val status = when (e) {
-                    is ContextLimitException -> "上下文达到本机安全上限，请新建会话"
-                    is ChatException -> "HTTP " + e.httpCode
-                    is StreamingChatException -> when (e.failure) {
-                        StreamingChatFailure.RESPONSE_LIMIT -> "响应超过本机接收上限"
-                        StreamingChatFailure.DEADLINE_EXCEEDED -> "请求超过本轮等待时限"
-                        else -> e.httpCode?.takeIf { it !in 200..299 }?.let { "HTTP " + it } ?: "网络或流式中断"
-                    }
-                    else -> "请求或本地保存未能完成"
-                }
-                mutable.update { it.copy(notice = if (explicitlyStopped()) stopNotice else
-                    "发送未完成（" + status + "）；草稿已保留，未自动重发。上游可能已处理，手动发送可能再次消耗额度。") }
+                val notice = if (explicitlyStopped()) stopNotice else sendFailureNotice(stage, e)
+                mutable.update { it.copy(notice = notice) }
             } finally {
                 // withContext may throw on its return dispatch even after the transaction committed.
                 if (committed.get()) {
