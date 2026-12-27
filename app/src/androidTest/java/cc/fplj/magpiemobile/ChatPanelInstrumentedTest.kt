@@ -4,16 +4,21 @@ import android.app.Application
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.res.Configuration
+import android.graphics.BitmapFactory
+import android.graphics.Color
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -364,13 +369,14 @@ class ChatPanelInstrumentedTest {
         val window = compose.activity.window
         compose.setContent {
             MagpieTheme(darkTheme = dark.value) {
+                val darkSurface = MaterialTheme.colorScheme.surface.luminance() < 0.5f
                 SideEffect {
                     WindowCompat.getInsetsController(window, window.decorView).apply {
-                        isAppearanceLightStatusBars = !dark.value
-                        isAppearanceLightNavigationBars = !dark.value
+                        isAppearanceLightStatusBars = !darkSurface
+                        isAppearanceLightNavigationBars = !darkSurface
                     }
                 }
-                Surface(Modifier.fillMaxSize()) {
+                Surface(Modifier.fillMaxSize().testTag(if (darkSurface) "reader-dark" else "reader-light")) {
                     Box(Modifier.safeDrawingPadding().padding(16.dp)) {
                         AssistantReplyReader("Magpie", source, format = render.value, streaming = !render.value)
                     }
@@ -389,7 +395,7 @@ class ChatPanelInstrumentedTest {
         compose.onNodeWithText("自动换行").assertIsDisplayed().performClick()
         compose.onNodeWithText("横向滚动").assertIsDisplayed()
         compose.onNodeWithText("横向滑动 · 共 4 列").assertIsDisplayed()
-        screenshot("chat-markdown-reader-light.png")
+        readerScreenshot(dark = false)
         compose.onNodeWithText("横向滚动").performClick()
         compose.onNodeWithText("自动换行").assertIsDisplayed()
         val horizontal = compose.onNodeWithTag("chat-reply-table-scroll", useUnmergedTree = true)
@@ -400,7 +406,7 @@ class ChatPanelInstrumentedTest {
         assertTrue(scroll.value() > 0f)
         compose.onNodeWithText("备注").assertIsDisplayed()
         compose.runOnUiThread { dark.value = true }
-        screenshot("chat-markdown-reader-dark.png")
+        readerScreenshot(dark = true)
         val clipboard = checkNotNull(compose.activity.getSystemService(ClipboardManager::class.java))
         compose.onNodeWithTag("chat-copy-code").assertIsDisplayed().performClick()
         compose.runOnUiThread {
@@ -628,13 +634,32 @@ class ChatPanelInstrumentedTest {
             visible && bottom > 0)
     }
 
+    private fun readerScreenshot(dark: Boolean) {
+        val mode = if (dark) "dark" else "light"
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("reader-$mode").fetchSemanticsNodes().size == 1
+        }
+        compose.onNodeWithTag("chat-reply-table").assertIsDisplayed()
+        compose.onNodeWithTag("chat-reply-code").assertIsDisplayed()
+        val file = File(artifactDirectory(), "chat-markdown-reader-$mode.png")
+        // A completed recomposition can precede the emulator's displayed frame.
+        // Verify the empty surface margin in the actual PNG before exporting it.
+        compose.waitUntil(10_000) {
+            assertTrue(device.takeScreenshot(file))
+            val frame = checkNotNull(BitmapFactory.decodeFile(file.absolutePath))
+            try {
+                val brightness = Color.luminance(frame.getPixel(frame.width / 50, frame.height / 2))
+                if (dark) brightness < 0.1f else brightness > 0.6f
+            } finally {
+                frame.recycle()
+            }
+        }
+        exportArtifact(file)
+    }
+
     private fun screenshot(name: String) {
         dismissEmulatorLauncherAnr()
         compose.waitForIdle()
-        if (name.startsWith("chat-markdown-reader-")) {
-            instrumentation.waitForIdleSync()
-            device.waitForIdle(1_000)
-        }
         val image = File(artifactDirectory(), name)
         assertTrue(device.takeScreenshot(image))
         exportArtifact(image)
