@@ -2,6 +2,7 @@ package cc.fplj.magpiemobile
 
 import android.app.Dialog
 import android.content.Context
+import android.os.SystemClock
 import android.view.inputmethod.InputMethodManager
 import androidx.activity.BackEventCompat
 import androidx.activity.ComponentActivity
@@ -10,7 +11,10 @@ import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.OnBackPressedDispatcherOwner
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
@@ -123,6 +127,8 @@ class ModalMotionInstrumentedTest {
 
         startBack(fixture, progress = 0.6f)
         compose.runOnUiThread { dispatcher(fixture).onBackPressed() }
+        // A commit completes the predictive callback's flow asynchronously. Dispatch only once.
+        compose.waitUntil(5_000) { fixture.dismissAttempts.get() > 0 }
         compose.waitForIdle()
 
         assertEquals(1, fixture.dismissAttempts.get())
@@ -207,16 +213,22 @@ class ModalMotionInstrumentedTest {
             (compose.activity.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
                 .hideSoftInputFromWindow(token, 0)
         }
-        // Compose idleness does not include the Android IME's independent exit
-        // animation. A back gesture during it belongs to the keyboard.
+        // Text replacement can enqueue an IME show just before clearFocus. A single
+        // hidden sample can precede that animation. Wait for both the platform and
+        // the Compose owner of the back callback to agree over successive frames.
+        var readySince: Long? = null
         compose.waitUntil(10_000) {
-            compose.runOnUiThread {
+            val ready = compose.runOnUiThread {
                 val decor = checkNotNull(fixture.window.get()?.window).decorView
                 val insets = ViewCompat.getRootWindowInsets(decor)
-                insets != null && !insets.isVisible(WindowInsetsCompat.Type.ime()) &&
+                decor.hasWindowFocus() && !fixture.composeImeVisible.get() &&
+                    insets != null && !insets.isVisible(WindowInsetsCompat.Type.ime()) &&
                     insets.getInsets(WindowInsetsCompat.Type.ime()).bottom == 0 &&
                     dispatcher(fixture).hasEnabledCallbacks()
             }
+            val now = SystemClock.uptimeMillis()
+            readySince = if (ready) readySince ?: now else null
+            readySince?.let { now - it >= 150L } == true
         }
         compose.waitForIdle()
     }
@@ -258,12 +270,15 @@ class ModalMotionInstrumentedTest {
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ModalTestContent(fixture: ModalFixtureState, fullScreen: Boolean) {
     val owner = checkNotNull(LocalOnBackPressedDispatcherOwner.current)
     val lifecycleOwner = LocalLifecycleOwner.current
     val focusManager = LocalFocusManager.current
+    val imeVisible = WindowInsets.isImeVisible
     SideEffect {
+        fixture.composeImeVisible.set(imeVisible)
         fixture.dispatcherOwner.set(owner)
         fixture.dispatcher.set(owner.onBackPressedDispatcher)
         fixture.lifecycleOwner.set(lifecycleOwner)
@@ -303,6 +318,7 @@ private class ModalFixtureState {
     val lifecycleOwner = AtomicReference<LifecycleOwner?>(null)
     val window = AtomicReference<Dialog?>(null)
     val focusManager = AtomicReference<FocusManager?>(null)
+    val composeImeVisible = AtomicBoolean(true)
 
     fun requestDismiss(): Boolean {
         dismissAttempts.incrementAndGet()

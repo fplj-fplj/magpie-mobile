@@ -234,22 +234,33 @@ private fun ReplyTable(table: ReplyBlock.Table) {
     val type = MaterialTheme.typography
     val columns = table.rows.first().size
     BoxWithConstraints(Modifier.fillMaxWidth().testTag("chat-reply-table")) {
-        val cellWidth = (maxWidth / columns).coerceIn(120.dp, 300.dp)
+        // Fit whole columns at the scroll boundaries so the next label isn't clipped mid-glyph.
+        val visibleColumns = (maxWidth / 108.dp).toInt().coerceIn(1, columns)
+        val cellWidth = (maxWidth / visibleColumns).coerceAtMost(300.dp)
         val tableWidth = cellWidth * columns
-        val overflows = tableWidth > maxWidth
+        val scroll = rememberScrollState()
         Surface(
             modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
             color = colors.surfaceContainerLow,
             border = BorderStroke(UiSpacing.hairline, colors.outlineVariant),
         ) {
             Column {
-                if (overflows) {
-                    Text(
-                        "横向滑动查看其余列", Modifier.padding(horizontal = UiSpacing.inset, vertical = UiSpacing.tiny),
-                        style = type.labelSmall, color = colors.onSurfaceVariant,
-                    )
+                if (visibleColumns < columns) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = UiSpacing.inset, vertical = UiSpacing.tiny),
+                        horizontalArrangement = Arrangement.spacedBy(UiSpacing.tiny),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "横向滑动 · 共 ${columns} 列", Modifier.weight(1f),
+                            style = type.labelSmall, color = colors.onSurfaceVariant,
+                        )
+                        val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == LayoutDirection.Rtl
+                        if (scroll.canScrollBackward) AppIcon(if (rtl) AppSymbol.NEXT else AppSymbol.PREVIOUS)
+                        if (scroll.canScrollForward) AppIcon(if (rtl) AppSymbol.PREVIOUS else AppSymbol.NEXT)
+                    }
                 }
-                Box(Modifier.fillMaxWidth().testTag("chat-reply-table-scroll").horizontalScroll(rememberScrollState())) {
+                Box(Modifier.fillMaxWidth().testTag("chat-reply-table-scroll").horizontalScroll(scroll)) {
                     Column(Modifier.width(tableWidth)) {
                         table.rows.forEachIndexed { index, cells ->
                             if (index != 0) HorizontalDivider(color = colors.outlineVariant)

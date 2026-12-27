@@ -5,11 +5,13 @@ import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.res.Configuration
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -32,6 +34,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.dp
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -343,7 +346,7 @@ class ChatPanelInstrumentedTest {
         val source = """
             ## 核对下载目录
 
-            在终端运行下面的命令，列出下载目录中的 **APK 文件**。
+            在终端列出下载目录中的 **APK 文件**。
 
             ~~~ sh
             $command
@@ -352,13 +355,25 @@ class ChatPanelInstrumentedTest {
             | 环境 | 操作 | 预期输出 | 备注 |
             | --- | --- | --- | --- |
             | 本机 | 检查 | 文件列表 | 只读 |
+            | 空目录 | 检查 | 无输出 | 正常 |
+
+            > 这条命令只列出文件，不会安装应用。
         """.trimIndent()
         val dark = mutableStateOf(false)
         val render = mutableStateOf(false)
+        val window = compose.activity.window
         compose.setContent {
             MagpieTheme(darkTheme = dark.value) {
-                Surface(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp)) {
-                    AssistantReplyReader("Magpie", source, format = render.value, streaming = !render.value)
+                SideEffect {
+                    WindowCompat.getInsetsController(window, window.decorView).apply {
+                        isAppearanceLightStatusBars = !dark.value
+                        isAppearanceLightNavigationBars = !dark.value
+                    }
+                }
+                Surface(Modifier.fillMaxSize()) {
+                    Box(Modifier.safeDrawingPadding().padding(16.dp)) {
+                        AssistantReplyReader("Magpie", source, format = render.value, streaming = !render.value)
+                    }
                 }
             }
         }
@@ -373,6 +388,7 @@ class ChatPanelInstrumentedTest {
         compose.onNodeWithTag("chat-reply-table").assertIsDisplayed()
         compose.onNodeWithText("自动换行").assertIsDisplayed().performClick()
         compose.onNodeWithText("横向滚动").assertIsDisplayed()
+        compose.onNodeWithText("横向滑动 · 共 4 列").assertIsDisplayed()
         screenshot("chat-markdown-reader-light.png")
         compose.onNodeWithText("横向滚动").performClick()
         compose.onNodeWithText("自动换行").assertIsDisplayed()
@@ -382,6 +398,9 @@ class ChatPanelInstrumentedTest {
         horizontal.performTouchInput { swipeLeft() }
         compose.waitForIdle()
         assertTrue(scroll.value() > 0f)
+        compose.onNodeWithText("备注").assertIsDisplayed()
+        compose.runOnUiThread { dark.value = true }
+        screenshot("chat-markdown-reader-dark.png")
         val clipboard = checkNotNull(compose.activity.getSystemService(ClipboardManager::class.java))
         compose.onNodeWithTag("chat-copy-code").assertIsDisplayed().performClick()
         compose.runOnUiThread {
@@ -395,8 +414,6 @@ class ChatPanelInstrumentedTest {
         compose.onNodeWithTag("chat-copy-code").assertDoesNotExist()
         compose.onNodeWithTag("chat-reply-view").performClick()
         compose.onNodeWithText("核对下载目录").assertIsDisplayed()
-        compose.runOnUiThread { dark.value = true }
-        screenshot("chat-markdown-reader-dark.png")
     }
 
     private fun withPanel(
@@ -614,6 +631,10 @@ class ChatPanelInstrumentedTest {
     private fun screenshot(name: String) {
         dismissEmulatorLauncherAnr()
         compose.waitForIdle()
+        if (name.startsWith("chat-markdown-reader-")) {
+            instrumentation.waitForIdleSync()
+            device.waitForIdle(1_000)
+        }
         val image = File(artifactDirectory(), name)
         assertTrue(device.takeScreenshot(image))
         exportArtifact(image)

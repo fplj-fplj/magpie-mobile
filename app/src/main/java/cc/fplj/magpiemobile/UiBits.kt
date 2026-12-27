@@ -392,6 +392,7 @@ internal enum class AppSymbol(val path: String) {
     CHAT("M4,4 L20,4 L20,16 L10,16 L5,20 L5,16 L4,16 Z M8,8 L16,8 M8,12 L13,12"),
     MORE("M4,6 L20,6 M4,12 L20,12 M4,18 L20,18 M8,4 L8,8 M16,10 L16,14 M10,16 L10,20"),
     BACK("M14,5 L7,12 L14,19 M7,12 L21,12"),
+    PREVIOUS("M15,5 L8,12 L15,19"),
     NEXT("M9,5 L16,12 L9,19"),
     KEY("M10,9 A4,4 0,1 1,2,9 A4,4 0,1 1,10,9 M10,9 L21,9 L21,13 M17,9 L17,12"),
     USAGE("M4,19 L4,5 M4,19 L21,19 M8,15 L8,11 M13,15 L13,7 M18,15 L18,3"),
@@ -420,7 +421,7 @@ internal fun AppIcon(symbol: AppSymbol, modifier: Modifier = Modifier, descripti
         ImageVector.Builder(symbol.name, 24.dp, 24.dp, 24f, 24f).apply {
             addPath(
                 pathData = PathParser().parsePathString(symbol.path).toNodes(),
-                fill = null,
+                fill = if (symbol == AppSymbol.STOP) SolidColor(Color.Black) else null,
                 stroke = SolidColor(Color.Black), strokeLineWidth = 1.6f,
                 strokeLineCap = androidx.compose.ui.graphics.StrokeCap.Round,
                 strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round,
