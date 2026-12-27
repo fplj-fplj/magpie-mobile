@@ -1,3 +1,11 @@
+## Magpie-Mobile 0.1.89-upstream-v0.1.7855（自动同步候选）
+
+- 上游核心：`v0.1.6572` → `v0.1.7855`。
+- 上游 revision：`4f39ff2d8ead6f53c5de8dba0403d92046b48519` → `b7f8ad81435014a5a7a837a8f5d5db86fc6e1d0a`。
+- Android 宿主核心：`0.1.7855-androidhost.4`；应用 versionName `0.1.89-upstream-v0.1.7855`，versionCode `90`。
+- 自动适配保留维护分支既有 Android 宿主策略；实际兼容性以候选提交的 Actions 结果为准。
+- 自动发布门禁：候选提交须通过 GitHub Actions 的同提交最新 Validation attempt，其中 `regression` 与 `runtime-emulator` 均实际成功；固定签名、APK／核心载荷与发布附件 SHA-256 核对无误后方可发布 Release。任何验证失败均停止发布。
+
 ## Magpie-Mobile 0.1.88-upstream-v0.1.6572
 
 - 图标按钮按下时轻微缩小，松开或取消后复位，触控范围保持不变。切换底部页面、调整阅读字号和选择章节时，轻触反馈遵循系统设置。
