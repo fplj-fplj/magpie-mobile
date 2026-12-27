@@ -329,7 +329,7 @@ class ChatRepositoryTest {
         val invalid = listOf("upstream leaked cookie=secret", "HTTP 500 raw body", "HTTP 999",
             "HTTP 99", "chat -> HTTP 500", "Chat failed; partial characters=-1",
             "Chat failed; partial characters=2147483648", "Chat failed; partial characters=001",
-            "Stream SSE error; partial characters=5; secret")
+            "Stream SSE error; partial characters=5; secret", "Stopped by user; secret")
         invalid.forEach { text ->
             assertThrows(IllegalArgumentException::class.java) { store.fail(turn, record("error", text)) }
         }

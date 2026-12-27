@@ -68,10 +68,13 @@ internal fun AssistantReplyReader(
     val clipboard = rememberSensitiveClipboardManager()
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
-    var blocks by remember(source, format) { mutableStateOf<List<ReplyBlock>?>(null) }
-    var showSource by rememberSaveable(source) { mutableStateOf(false) }
-    LaunchedEffect(source, format) {
-        if (format) blocks = withContext(Dispatchers.Default) { parseReplyMarkdown(source) }
+    val finished = source.takeIf { format }
+    var blocks by remember(finished) { mutableStateOf<List<ReplyBlock>?>(null) }
+    var showSource by rememberSaveable(finished) { mutableStateOf(false) }
+    if (finished != null) {
+        LaunchedEffect(finished) {
+            blocks = withContext(Dispatchers.Default) { parseReplyMarkdown(finished) }
+        }
     }
     val document = blocks.takeUnless { showSource }
     Column(verticalArrangement = Arrangement.spacedBy(UiSpacing.tiny)) {
@@ -181,7 +184,9 @@ private fun ReplyCode(block: ReplyBlock.CodeBlock) {
     val type = MaterialTheme.typography
     val scroll = rememberScrollState()
     // Extremely wide lines can exceed the native text layout's drawable range.
-    val wrap = remember(block.text) { block.text.lineSequence().any { it.length > 1500 } }
+    val code = remember(block.text) { block.text.removeSuffix("\n") }
+    val forceWrap = remember(code) { code.lineSequence().any { it.length > 256 } }
+    var wrapLines by rememberSaveable(code) { mutableStateOf(false) }
     Surface(
         Modifier.fillMaxWidth().testTag("chat-reply-code"),
         shape = MaterialTheme.shapes.medium,
@@ -199,13 +204,22 @@ private fun ReplyCode(block: ReplyBlock.CodeBlock) {
                     style = type.labelMedium, color = colors.onSecondaryContainer,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
-                ChatCopyButton(block.text, "复制代码", "已复制代码", Modifier.testTag("chat-copy-code"))
+                if (!forceWrap && (wrapLines || scroll.canScrollForward || scroll.canScrollBackward)) {
+                    TextButton(
+                        onClick = { wrapLines = !wrapLines },
+                        modifier = Modifier.testTag("chat-code-wrap"),
+                    ) {
+                        Text(if (wrapLines) "横向滚动" else "自动换行", style = type.labelMedium)
+                    }
+                }
+                // Copy only the displayed code, excluding the fence's final line break.
+                ChatCopyButton(code, "复制代码", "已复制代码", Modifier.testTag("chat-copy-code"))
             }
             Box(
-                Modifier.fillMaxWidth().then(if (wrap) Modifier else Modifier.horizontalScroll(scroll)),
+                Modifier.fillMaxWidth().then(if (forceWrap || wrapLines) Modifier else Modifier.horizontalScroll(scroll)),
             ) {
                 Text(
-                    block.text.removeSuffix("\n"),
+                    code,
                     style = type.bodySmall.copy(fontFamily = FontFamily.Monospace),
                     modifier = Modifier.padding(UiSpacing.inset),
                 )
@@ -222,13 +236,14 @@ private fun ReplyTable(table: ReplyBlock.Table) {
     BoxWithConstraints(Modifier.fillMaxWidth().testTag("chat-reply-table")) {
         val cellWidth = (maxWidth / columns).coerceIn(120.dp, 300.dp)
         val tableWidth = cellWidth * columns
+        val overflows = tableWidth > maxWidth
         Surface(
             modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
             color = colors.surfaceContainerLow,
             border = BorderStroke(UiSpacing.hairline, colors.outlineVariant),
         ) {
             Column {
-                if (tableWidth > maxWidth) {
+                if (overflows) {
                     Text(
                         "横向滑动查看其余列", Modifier.padding(horizontal = UiSpacing.inset, vertical = UiSpacing.tiny),
                         style = type.labelSmall, color = colors.onSurfaceVariant,

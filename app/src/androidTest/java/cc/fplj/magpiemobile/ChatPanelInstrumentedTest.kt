@@ -329,6 +329,8 @@ class ChatPanelInstrumentedTest {
                 assertEquals(draft, model.state.value.draft)
                 assertEquals("已收到的片段", model.state.value.partial)
                 assertTrue(model.state.value.notice.startsWith("已停止接收"))
+                assertEquals("Stopped by user", model.state.value.messages.last().text)
+                screenshot("chat-stopped-preview-landscape.png")
                 assertTrue(runBlocking(Dispatchers.IO) { repository.context(PRIMARY_ID).isEmpty() })
                 assertEquals(1, peer.requests.get())
             }
@@ -337,13 +339,14 @@ class ChatPanelInstrumentedTest {
 
     @Test fun replyReaderShowsTableAndCodeCopiesExactContentAndCanReturnToSource() {
         awaitFixtureWindowFocus()
+        val command = "find \"\$HOME/Downloads\" -maxdepth 1 -type f -name '*.apk' -print"
         val source = """
             ## 核对下载目录
 
-            先检查 **文件**，再记录结果。
+            在终端运行下面的命令，列出下载目录中的 **APK 文件**。
 
             ~~~ sh
-            printf '%s\n' "${'$'}HOME"
+            $command
             ~~~
 
             | 环境 | 操作 | 预期输出 | 备注 |
@@ -368,7 +371,11 @@ class ChatPanelInstrumentedTest {
         compose.onNodeWithText("核对下载目录").assertIsDisplayed()
         compose.onNodeWithTag("chat-reply-code").assertIsDisplayed()
         compose.onNodeWithTag("chat-reply-table").assertIsDisplayed()
+        compose.onNodeWithText("自动换行").assertIsDisplayed().performClick()
+        compose.onNodeWithText("横向滚动").assertIsDisplayed()
         screenshot("chat-markdown-reader-light.png")
+        compose.onNodeWithText("横向滚动").performClick()
+        compose.onNodeWithText("自动换行").assertIsDisplayed()
         val horizontal = compose.onNodeWithTag("chat-reply-table-scroll", useUnmergedTree = true)
         val scroll = horizontal.fetchSemanticsNode().config[SemanticsProperties.HorizontalScrollAxisRange]
         assertTrue(scroll.maxValue() > 0f)
@@ -379,7 +386,7 @@ class ChatPanelInstrumentedTest {
         compose.onNodeWithTag("chat-copy-code").assertIsDisplayed().performClick()
         compose.runOnUiThread {
             val clip = checkNotNull(clipboard.primaryClip)
-            assertEquals("printf '%s\\n' \"\$HOME\"\n", clip.getItemAt(0).text.toString())
+            assertEquals(command, clip.getItemAt(0).text.toString())
             assertTrue(clip.description.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) == true)
             clipboard.clearPrimaryClip()
         }

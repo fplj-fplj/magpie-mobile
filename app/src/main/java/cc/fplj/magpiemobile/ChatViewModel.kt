@@ -7,6 +7,7 @@ import cc.fplj.magpiemobile.core.ChatClient
 import cc.fplj.magpiemobile.core.ChatTurnStore
 import cc.fplj.magpiemobile.core.ChatException
 import cc.fplj.magpiemobile.core.ChatRequestOptions
+import cc.fplj.magpiemobile.core.SessionRecord
 import cc.fplj.magpiemobile.core.StreamingChatClient
 import cc.fplj.magpiemobile.core.StreamingChatException
 import cc.fplj.magpiemobile.core.StreamingChatFailure
@@ -15,6 +16,7 @@ import cc.fplj.magpiemobile.data.ChatRepository
 import cc.fplj.magpiemobile.data.ContextLimitException
 import cc.fplj.magpiemobile.data.ConversationSummary
 import cc.fplj.magpiemobile.data.HistoryMatch
+import cc.fplj.magpiemobile.data.STOPPED_BY_USER
 import cc.fplj.magpiemobile.data.StoredChatMessage
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
@@ -67,6 +69,7 @@ internal fun cancellableTurnStore(
     ensureCurrent: () -> Unit = {},
     onCommitted: () -> Unit = {},
     beforeComplete: () -> Unit = {},
+    stoppedBeforeFailure: () -> Boolean = { false },
 ): ChatTurnStore = object : ChatTurnStore by base {
     private fun guard() {
         context.ensureActive()
@@ -74,14 +77,14 @@ internal fun cancellableTurnStore(
         context.ensureActive()
     }
 
-    override fun begin(user: cc.fplj.magpiemobile.core.SessionRecord): String {
+    override fun begin(user: SessionRecord): String {
         guard()
         val id = base.begin(user)
         try {
             guard()
         } catch (cancelled: CancellationException) {
             try {
-                base.fail(id, cc.fplj.magpiemobile.core.SessionRecord(System.currentTimeMillis(),
+                fail(id, SessionRecord(System.currentTimeMillis(),
                     "error", user.engine, "Chat failed; partial characters=0"))
             } catch (_: Exception) {
                 // Keep UNKNOWN/RUNNING for later process recovery if storage is unavailable.
@@ -91,7 +94,12 @@ internal fun cancellableTurnStore(
         return id
     }
 
-    override fun complete(turnId: String, assistant: cc.fplj.magpiemobile.core.SessionRecord) {
+    override fun fail(turnId: String, failure: SessionRecord) {
+        val summary = if (stoppedBeforeFailure()) failure.copy(text = STOPPED_BY_USER) else failure
+        base.fail(turnId, summary)
+    }
+
+    override fun complete(turnId: String, assistant: SessionRecord) {
         // Before entry cancellation prevents the transaction; once committed Room is authoritative.
         guard()
         beforeComplete()
@@ -444,6 +452,11 @@ class ChatViewModel internal constructor(
                         beforeComplete = {
                             // The stop button and entry into the successful save share one boundary.
                             if (!beginFinishing()) throw CancellationException("Reply stopped by user")
+                        },
+                        stoppedBeforeFailure = {
+                            // Freeze the outcome before writing it so a late tap cannot relabel a failure.
+                            beginFinishing()
+                            explicitlyStopped()
                         },
                     )
                     val requestControl = lease.control

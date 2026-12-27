@@ -11,6 +11,8 @@ import java.util.UUID
 import java.util.WeakHashMap
 import java.util.concurrent.Callable
 
+internal const val STOPPED_BY_USER = "Stopped by user"
+
 data class ConversationSummary(val id: String, val title: String, val updatedAt: Long, val legacy: Boolean)
 data class StoredChatMessage(
     val id: Long,
@@ -164,7 +166,9 @@ class ChatRepository(val database: ChatDatabase) {
         override fun fail(turnId: String, failure: SessionRecord) {
             transaction {
                 validateRecord(failure, "error")
-                require(ChatRecordPolicy.safeFailure(failure.text)) { "Invalid chat failure summary" }
+                require(failure.text == STOPPED_BY_USER || ChatRecordPolicy.safeFailure(failure.text)) {
+                    "Invalid chat failure summary"
+                }
                 requireRunningTurn(conversationId, turnId)
                 dao.insertMessage(failure.entity(conversationId, turnId))
                 check(dao.finishOperation(turnId, conversationId, "FAILED", failure.ts) == 1) {

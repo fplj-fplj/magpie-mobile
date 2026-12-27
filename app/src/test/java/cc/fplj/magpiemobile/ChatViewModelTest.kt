@@ -1658,6 +1658,7 @@ class ChatViewModelTest {
                     val messages = repo.messages(conversation)
                     assertEquals(listOf("user", "error"), messages.map { it.role })
                     assertTrue(messages.all { it.state == "FAILED" && it.reasoning.isEmpty() })
+                    assertEquals("Stopped by user", messages.last().text)
                     assertTrue(repo.context(conversation).isEmpty())
                 }
                 vm.refresh(); settled(vm)

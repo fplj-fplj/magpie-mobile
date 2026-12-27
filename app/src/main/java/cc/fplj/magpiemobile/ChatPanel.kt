@@ -66,6 +66,7 @@ import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import cc.fplj.magpiemobile.data.STOPPED_BY_USER
 import cc.fplj.magpiemobile.data.StoredChatMessage
 import cc.fplj.magpiemobile.theme.UiSpacing
 import kotlinx.coroutines.flow.collect
@@ -344,6 +345,7 @@ fun ChatPanel(
     )
 }
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun ChatComposerAction(
     reply: ChatReplyStatus?,
@@ -765,6 +767,15 @@ private fun MessageFooter(footer: String, text: String, onReuse: (() -> Unit)? =
 
 @Composable
 private fun StatusBubble(message: StoredChatMessage) {
+    if (message.role == "error" && message.text == STOPPED_BY_USER) {
+        Text(
+            "已停止接收 · 本轮不会加入后续对话",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.labelMedium,
+            modifier = Modifier.testTag("chat-stopped"),
+        )
+        return
+    }
     val failed = message.state in setOf("FAILED", "INTERRUPTED") ||
         message.role == "error"
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
@@ -853,7 +864,7 @@ private fun LiveAssistantTurn(
 private fun messageFooter(message: StoredChatMessage): String {
     val state = when (message.state) {
         "RUNNING" -> "进行中（不重复发送）"
-        "FAILED" -> "失败（不进入成功上下文）"
+        "FAILED" -> if (message.role == "user") "本轮未完成" else "未加入后续对话"
         "INTERRUPTED" -> "中断 / 结果未知"
         "LEGACY" -> "旧版存档"
         else -> ""
