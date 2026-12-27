@@ -23,6 +23,8 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
@@ -327,6 +329,7 @@ class ChatPanelInstrumentedTest {
                 val stop = compose.onNodeWithTag("chat-stop-reply").assertIsDisplayed().assertIsEnabled()
                 compose.onNodeWithTag("chat-send").assertDoesNotExist()
                 compose.onNodeWithTag("chat-draft").assertIsNotEnabled()
+                compose.onNodeWithTag("chat-read-reply").assertDoesNotExist()
                 screenshot("chat-stop-while-receiving-landscape.png")
                 stop.performClick()
                 awaitIdle(model)
@@ -339,6 +342,15 @@ class ChatPanelInstrumentedTest {
                 assertTrue(model.state.value.notice.startsWith("已停止接收"))
                 assertEquals("Stopped by user", model.state.value.messages.last().text)
                 screenshot("chat-stopped-preview-landscape.png")
+                compose.onNodeWithTag("chat-read-reply").assertIsDisplayed().performClick()
+                compose.waitUntil(10_000) {
+                    compose.onAllNodesWithTag("reader-text").fetchSemanticsNodes().isNotEmpty()
+                }
+                compose.onNodeWithTag("reader-text").assertIsDisplayed().assertTextEquals("已收到的片段")
+                compose.onNodeWithTag("reader-mode").assertDoesNotExist()
+                compose.onNodeWithTag("reader-outline").assertDoesNotExist()
+                compose.onNodeWithTag("reader-close").performClick()
+                compose.onNodeWithTag("reply-reader").assertDoesNotExist()
                 assertTrue(runBlocking(Dispatchers.IO) { repository.context(PRIMARY_ID).isEmpty() })
                 assertEquals(1, peer.requests.get())
             }
@@ -422,6 +434,59 @@ class ChatPanelInstrumentedTest {
         compose.onNodeWithText("核对下载目录").assertIsDisplayed()
     }
 
+    @Test fun fullScreenReadingKeepsTheDraftAndNavigatesSectionsWithoutAnyGateway() {
+        val answer = buildString {
+            appendLine("# 给周末留一点空白\n")
+            appendLine("从一条熟悉的小路开始，试着慢一点。\n")
+            appendLine("## 出发前\n")
+            appendLine("带上 **水、纸笔** 和一双舒服的鞋。选一条能随时折返的路，不必把时间排满。\n")
+            appendLine("> 把手机调成静音，给自己留一点观察的时间。\n")
+            appendLine("## 沿途观察\n")
+            repeat(12) { appendLine("走到第 ${it + 1} 个路口，听一听近处和远处的声音，看看阳光在树叶上留下的形状。\n") }
+            appendLine("## 回家以后\n")
+            appendLine("把今天记住的三个细节写下来。\n")
+            appendLine("### 留下记录\n")
+            repeat(14) { appendLine("第 ${it + 1} 页，记下一个颜色、一种气味，或者一段偶然听到的旋律。\n") }
+        }
+        withPanel(turns = 1, landscape = false, answer = answer) { model, repository ->
+            compose.runOnUiThread { model.editDraft("下一条还没写完") }
+            compose.waitUntil(10_000) {
+                compose.onAllNodesWithTag("chat-read-reply").fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithTag("chat-read-reply").assertIsDisplayed().performClick()
+            compose.waitUntil(10_000) {
+                compose.onAllNodesWithTag("reader-outline").fetchSemanticsNodes().isNotEmpty()
+            }
+            fun chapter(title: String) = compose.onNode(hasText(title) and hasAnyAncestor(hasTestTag("reader-scroll")))
+            chapter("给周末留一点空白").assertIsDisplayed()
+            compose.onNodeWithTag("reader-top").assertIsNotEnabled()
+            compose.onNodeWithTag("reader-larger").performClick()
+            compose.onNodeWithTag("reader-reset").assertTextEquals("110%")
+            screenshot("chat-focus-reader.png")
+            compose.onNodeWithTag("reader-outline").performClick()
+            compose.onNodeWithTag("reader-section-0").assertIsSelected()
+            screenshot("chat-focus-outline.png")
+            compose.onNodeWithTag("reader-section-3").performClick()
+            chapter("回家以后").assertIsDisplayed()
+            compose.onNodeWithTag("reader-top").assertIsEnabled()
+            compose.onNodeWithTag("reader-reset").performClick()
+            compose.onNodeWithTag("reader-reset").assertTextEquals("100%").assertIsNotEnabled()
+            chapter("回家以后").assertIsDisplayed()
+            compose.onNodeWithTag("reader-mode").performClick()
+            compose.onNodeWithTag("reader-text").assertTextEquals(answer)
+            compose.onNodeWithTag("reader-outline").assertDoesNotExist()
+            compose.onNodeWithTag("reader-mode").performClick()
+            chapter("回家以后").assertIsDisplayed()
+            compose.onNodeWithTag("reader-top").performClick()
+            chapter("给周末留一点空白").assertIsDisplayed()
+            compose.onNodeWithTag("reader-close").performClick()
+            compose.onNodeWithTag("reply-reader").assertDoesNotExist()
+            compose.onNodeWithTag("chat-read-reply").assertIsDisplayed()
+            assertEquals("下一条还没写完", model.state.value.draft)
+            assertEquals(answer, runBlocking(Dispatchers.IO) { repository.messages(PRIMARY_ID).last().text })
+        }
+    }
+
     private fun withPanel(
         turns: Int = 0,
         failedTurns: Int = 0,
@@ -430,6 +495,7 @@ class ChatPanelInstrumentedTest {
         onOpenGateway: () -> Unit = {},
         onOpenProviders: () -> Unit = {},
         gateway: GatewayConfig? = null,
+        answer: String? = null,
         block: (ChatViewModel, ChatRepository) -> Unit,
     ) {
         dismissEmulatorLauncherAnr()
@@ -457,7 +523,7 @@ class ChatPanelInstrumentedTest {
             repeat(turns) { index ->
                 val timestamp = index.toLong() * 2 + 2
                 val turn = store.begin(SessionRecord(timestamp, "user", "chat:test/model", "question-$index"))
-                store.complete(turn, SessionRecord(timestamp + 1, "assistant", "chat:test/model", "answer-$index"))
+                store.complete(turn, SessionRecord(timestamp + 1, "assistant", "chat:test/model", answer ?: "answer-$index"))
             }
             repeat(failedTurns) { index ->
                 val timestamp = (turns + index).toLong() * 2 + 2
@@ -660,6 +726,10 @@ class ChatPanelInstrumentedTest {
     private fun screenshot(name: String) {
         dismissEmulatorLauncherAnr()
         compose.waitForIdle()
+        if (name.startsWith("chat-focus-")) {
+            instrumentation.waitForIdleSync()
+            device.waitForIdle(1_000)
+        }
         val image = File(artifactDirectory(), name)
         assertTrue(device.takeScreenshot(image))
         exportArtifact(image)

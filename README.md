@@ -6,11 +6,11 @@
 
 当前稳定 Latest 为 0.1.81；请从 [GitHub Latest Release](https://github.com/fplj-fplj/magpie-mobile/releases/latest) 获取当前 tag 与 APK。以下是最近一条详细验收记录，当前仅作历史证据。
 
-## 预发布候选 0.1.87-upstream-v0.1.6572
+## 预发布候选 0.1.88-upstream-v0.1.6572
 
-聊天发送键在接收回复时切换为停止键，停止后保留草稿和本次已收到的预览。已结束的 Markdown 回复可在原生阅读排版与原文之间切换，表格可横向滚动，代码可自动换行、单独复制。上游核心沿用 Magpie v0.1.6572，候选通过 GitHub Actions 验证与签名核对后发布为 prerelease，保留稳定 Latest。
+在回复末尾点“专注阅读”即可全屏查看。长回复顶部也有书本图标。点“目录”跳到 Markdown 章节，点底部百分比恢复默认字号，右下角可回到开头。原文与排版视图各自保留本次阅读位置。阅读只用本机内容，停止接收后的临时预览也能打开，不会自动保存或再次请求模型。
 
-上一版 [0.1.86 预发布](https://github.com/fplj-fplj/magpie-mobile/releases/tag/v0.1.86-upstream-v0.1.6572-66c85d66) 改进了聊天预设、模型参考目录、客户端接入与密钥管理，并增加了可在本机使用的路由演示。
+上一版 [0.1.87 预发布](https://github.com/fplj-fplj/magpie-mobile/releases/tag/v0.1.87-upstream-v0.1.6572-2a3965cc) 增加了停止接收、保留草稿、Markdown 排版、表格横向滚动和代码复制功能。
 
 ## 历史验收记录：0.1.79-upstream-v0.1.5643
 

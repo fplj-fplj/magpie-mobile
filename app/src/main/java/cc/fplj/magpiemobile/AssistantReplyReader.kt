@@ -34,6 +34,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -54,6 +56,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import cc.fplj.magpiemobile.theme.UiSpacing
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -64,6 +67,7 @@ internal fun AssistantReplyReader(
     source: String,
     format: Boolean,
     streaming: Boolean,
+    onRead: (() -> Unit)? = null,
 ) {
     val clipboard = rememberSensitiveClipboardManager()
     val colors = MaterialTheme.colorScheme
@@ -86,6 +90,11 @@ internal fun AssistantReplyReader(
                     modifier = Modifier.testTag("chat-reply-view"),
                 ) { Text(if (showSource) "阅读模式" else "查看原文") }
             }
+            if (onRead != null) {
+                IconButton(onClick = onRead, modifier = Modifier.testTag("chat-read-reply-top")) {
+                    AppIcon(AppSymbol.BOOK, description = "全屏阅读回复")
+                }
+            }
         }
         CompositionLocalProvider(LocalClipboardManager provides clipboard) {
             SelectionContainer {
@@ -106,11 +115,16 @@ internal fun AssistantReplyReader(
 }
 
 @Composable
-private fun ReplyBlocks(blocks: List<ReplyBlock>, modifier: Modifier = Modifier, tight: Boolean = false) {
+internal fun ReplyBlocks(
+    blocks: List<ReplyBlock>,
+    modifier: Modifier = Modifier,
+    tight: Boolean = false,
+    onHeadingPlaced: ((index: Int, y: Int) -> Unit)? = null,
+) {
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     Column(modifier, verticalArrangement = Arrangement.spacedBy(if (tight) UiSpacing.tiny else UiSpacing.inset)) {
-        blocks.forEach { block ->
+        blocks.forEachIndexed { index, block ->
             when (block) {
                 is ReplyBlock.Prose -> ReplyText(
                     block.runs,
@@ -120,7 +134,13 @@ private fun ReplyBlocks(blocks: List<ReplyBlock>, modifier: Modifier = Modifier,
                         3, 4, 5, 6 -> type.titleMedium.copy(fontWeight = FontWeight.SemiBold)
                         else -> type.bodyLarge
                     },
-                    modifier = if (block.heading != null) Modifier.semantics { heading() } else Modifier,
+                    modifier = when {
+                        block.heading == null -> Modifier
+                        onHeadingPlaced == null -> Modifier.semantics { heading() }
+                        else -> Modifier.semantics { heading() }.onPlaced {
+                            onHeadingPlaced(index, it.positionInParent().y.roundToInt())
+                        }
+                    },
                 )
                 is ReplyBlock.CodeBlock -> ReplyCode(block)
                 is ReplyBlock.Quote -> {

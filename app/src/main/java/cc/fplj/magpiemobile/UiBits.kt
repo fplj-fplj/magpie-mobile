@@ -385,6 +385,9 @@ internal fun View.findDialogWindow(): Window? {
 
 /** 单色线框图标以 Icon 的主题 tint 着色，无额外图标依赖。 */
 internal enum class AppSymbol(val path: String) {
+    BOOK("M12,6 Q7,3 2,5 L2,18 Q7,16 12,19 Q17,16 22,18 L22,5 Q17,3 12,6 L12,19"),
+    OUTLINE("M4,6 H5 M9,6 H20 M4,12 H5 M9,12 H20 M4,18 H5 M9,18 H17"),
+    TOP("M5,4 H19 M12,20 V8 M6,14 L12,8 L18,14"),
     ADD("M12,5 L12,19 M5,12 L19,12"),
     EXTERNAL("M13,4 L20,4 L20,11 M20,4 L10,14 M9,5 L4,5 L4,20 L19,20 L19,15"),
     GATEWAY("M5,3 L19,3 L19,9 L5,9 Z M5,15 L19,15 L19,21 L5,21 Z M8,6 L8.1,6 M8,18 L8.1,18 M12,9 L12,15"),

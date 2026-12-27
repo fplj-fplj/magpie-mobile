@@ -46,6 +46,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -406,6 +407,9 @@ internal fun ChatMessageTimeline(
     val dragged by scrollState.interactionSource.collectIsDraggedAsState()
     val canScrollForward by remember(scrollState) { derivedStateOf { scrollState.canScrollForward } }
     val liveVisible = state.sending || state.partial.isNotEmpty() || state.partialReasoning.isNotEmpty()
+    // Host the reader outside lazy items. Opening a dialog can dismiss the IME and remeasure the list.
+    var reading by remember(state.selected?.id) { mutableStateOf<String?>(null) }
+    var readingScale by rememberSaveable { mutableIntStateOf(100) }
 
     LaunchedEffect(scrollState, state.location) {
         val id = state.location?.messageId ?: return@LaunchedEffect
@@ -479,7 +483,7 @@ internal fun ChatMessageTimeline(
                     }
                 }
                 Column(Modifier.testTag("chat-message:${message.id}")) {
-                    ChatMessageBubble(message, onReuse)
+                    ChatMessageBubble(message, onReuse, onRead = { reading = it })
                 }
             }
             if (liveVisible) {
@@ -490,6 +494,7 @@ internal fun ChatMessageTimeline(
                         answer = state.partial,
                         sending = state.sending,
                         phase = state.reply?.phase,
+                        onRead = { reading = it },
                     )
                 }
             }
@@ -505,6 +510,12 @@ internal fun ChatMessageTimeline(
             }
         }
     }
+    ReplyReadingDialog(
+        source = reading,
+        scale = readingScale,
+        onScale = { readingScale = it },
+        onClose = { reading = null },
+    )
 }
 
 private data class ChatTimelinePosition(val count: Int, val lastVisibleIndex: Int, val overflow: Int)
@@ -667,7 +678,7 @@ private fun CompactConversationMenu(
 }
 
 @Composable
-private fun ChatMessageBubble(message: StoredChatMessage, onReuse: ((Long) -> Unit)?) {
+private fun ChatMessageBubble(message: StoredChatMessage, onReuse: ((Long) -> Unit)?, onRead: (String) -> Unit) {
     when (message.role) {
         "user" -> UserBubble(
             text = message.text, footer = messageFooter(message),
@@ -678,6 +689,7 @@ private fun ChatMessageBubble(message: StoredChatMessage, onReuse: ((Long) -> Un
             reasoning = message.reasoning,
             stateKey = "message-${message.id}",
             footer = messageFooter(message),
+            onRead = onRead,
         )
         else -> StatusBubble(message)
     }
@@ -716,10 +728,12 @@ private fun AssistantBubble(
     reasoning: String,
     stateKey: String,
     footer: String,
+    onRead: (String) -> Unit,
     streaming: Boolean = false,
     preview: Boolean = false,
     format: Boolean = true,
 ) {
+    val readAction: (() -> Unit)? = if (format && text.isNotBlank()) ({ onRead(text) }) else null
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
         Column(
             modifier = Modifier.widthIn(max = UiSpacing.proseWidth).fillMaxWidth(),
@@ -743,9 +757,10 @@ private fun AssistantBubble(
                     source = text,
                     format = format,
                     streaming = streaming,
+                    onRead = readAction?.takeIf { text.length >= 400 || text.count { ch -> ch == '\n' } >= 12 },
                 )
                 if (footer.isNotBlank()) {
-                    MessageFooter(footer, text)
+                    MessageFooter(footer, text, onRead = readAction)
                 }
             }
         }
@@ -753,12 +768,23 @@ private fun AssistantBubble(
 }
 
 @Composable
-private fun MessageFooter(footer: String, text: String, onReuse: (() -> Unit)? = null) {
+private fun MessageFooter(
+    footer: String,
+    text: String,
+    onReuse: (() -> Unit)? = null,
+    onRead: (() -> Unit)? = null,
+) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(footer, style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
         if (onReuse != null) {
             IconButton(onClick = onReuse) {
                 AppIcon(AppSymbol.EDIT, description = "追加到草稿")
+            }
+        }
+        if (onRead != null) {
+            TextButton(onClick = onRead, modifier = Modifier.testTag("chat-read-reply")) {
+                AppIcon(AppSymbol.BOOK)
+                Text("专注阅读", Modifier.padding(start = UiSpacing.tiny), style = MaterialTheme.typography.labelMedium)
             }
         }
         ChatCopyButton(text, "复制正文", "已复制正文", Modifier.testTag("chat-copy-message"))
@@ -812,6 +838,7 @@ private fun LiveAssistantTurn(
     answer: String,
     sending: Boolean,
     phase: ChatReplyPhase?,
+    onRead: (String) -> Unit,
 ) {
     val receiving = sending && (phase == null || phase == ChatReplyPhase.RECEIVING)
     Column(verticalArrangement = Arrangement.spacedBy(UiSpacing.card)) {
@@ -834,6 +861,7 @@ private fun LiveAssistantTurn(
                 streaming = receiving,
                 preview = !receiving,
                 format = !sending,
+                onRead = onRead,
             )
         } else if (sending && reasoning.isBlank()) {
             Row(
