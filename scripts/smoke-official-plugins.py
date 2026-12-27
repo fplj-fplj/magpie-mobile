@@ -373,9 +373,21 @@ def run_suite(core, root, hooks_base):
               spec + " install: " + json.dumps(entry))
         print("community npm installed:", spec)
     state = json.loads(core.api("/api/plugins/add", "POST", {"Spec": GITHUB_SPEC}, timeout=300))
-    gh_entry = next((e for e in state["plugins"] if e.get("package") == GITHUB_PACKAGE), None)
-    check(gh_entry is not None and not gh_entry.get("error"), "github add: " + json.dumps(gh_entry))
-    print("github plugin installed:", GITHUB_PACKAGE)
+    if "held" in state:
+        held = state["held"]
+        check("plugins" not in state and held["spec"] == GITHUB_SPEC, "unexpected GitHub install hold")
+        report = held["report"]
+        check(report.get("off", False) is False and any(
+            f.get("level") == "warn" and f.get("kind") for f in report["findings"]
+        ), "GitHub installation held without warnings")
+        installed = json.loads(core.api("/api/plugins"))["plugins"]
+        check(not any(e["spec"] == GITHUB_SPEC or e.get("package") == GITHUB_PACKAGE for e in installed),
+              "held GitHub plugin was installed")
+        print("github plugin held for review, not installed:", GITHUB_PACKAGE)
+    else:
+        gh_entry = next((e for e in state["plugins"] if e.get("package") == GITHUB_PACKAGE), None)
+        check(gh_entry is not None and not gh_entry.get("error"), "github add: " + json.dumps(gh_entry))
+        print("github plugin installed:", GITHUB_PACKAGE)
 
     # warm the host: a bogus chat starts the Bun host through the
     # gateway's hook chain; then wait for the provider to be listed.

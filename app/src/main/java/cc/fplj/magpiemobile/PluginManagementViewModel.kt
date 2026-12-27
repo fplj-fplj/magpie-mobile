@@ -561,6 +561,7 @@ internal class PluginManagementViewModel(
     fun importError() { mutable.update { it.copy(error = "导入失败，请选择可读取的 JS / TS 文件或包含 package.json 的插件目录") } }
 
     private fun safeError(error: Exception): String = when (error) {
+        is PluginInstallHeldException -> "插件未安装。核心检测到 ${error.warningCount} 项安全警告，请在官方管理页的插件安装界面查看详情。"
         is PluginWriteUnknownException, is ManagementExecutionUnknown -> "操作结果待核对，核心任务可能仍在执行。请重新读取，不要重复安装。"
         is ManagementHttpException -> "核心请求失败：HTTP ${error.httpCode}，请检查插件地址与配置后重新读取"
         is PluginReadException -> "插件状态读取失败，请确认核心运行后重试"

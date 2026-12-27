@@ -96,6 +96,27 @@ class PluginManagementClientTest {
         assertFalse(offBody["off"]!!.jsonPrimitive.content.toBoolean())
     }
 
+    @Test fun installHoldNeedsMatchingSpecAndWarningsAndNeverAcknowledgesThem() {
+        val held = """{"held":{"spec":"@example/plugin","report":{"findings":[{"level":"warn","kind":"network","text":"private snippet"},{"level":"note","kind":"network"}]}}}"""
+        val path = "POST /api/plugins/add"
+        api.responseBodies[path] = held
+        val client = api.client()
+        val error = assertFailsWith<PluginInstallHeldException> { client.add("@example/plugin") }
+        assertEquals(1, error.warningCount)
+        assertFalse(error.toString().contains("private snippet"))
+        assertEquals(setOf("spec"), Json.parseToJsonElement(api.requests.single().body).jsonObject.keys)
+        for (malformed in listOf(
+            held.replace("@example/plugin", "@example/other"),
+            held.replace("warn", "note"),
+            held.replace("\"findings\"", "\"off\":true,\"findings\""),
+            held.replace("\"held\"", "\"plugins\":[],\"held\""),
+        )) {
+            api.responseBodies[path] = malformed
+            assertFailsWith<PluginWriteUnknownException> { client.add("@example/plugin") }
+        }
+        assertEquals(5, api.requests.size)
+    }
+
     @Test fun malformedPluginWriteIsUnknownAndIsNotReplayed() {
         api.on("POST", "/api/plugins/add") { _, exchange -> api.respond(exchange, 200, "not the plugin state") }
         val error = assertFailsWith<PluginWriteUnknownException> { api.client().add("@magpie-community/opencode-multi") }

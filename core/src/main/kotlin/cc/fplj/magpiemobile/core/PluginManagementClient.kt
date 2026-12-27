@@ -26,6 +26,9 @@ class PluginReadException : ManagementException("插件状态或市场读取失�
  */
 class PluginWriteUnknownException : ManagementException("插件写入结果未知；不得重放，请重新只读核对")
 
+/** The core stopped this installation before applying it. Never echo source snippets. */
+class PluginInstallHeldException(val warningCount: Int) : ManagementException("核心已暂停安装此插件")
+
 /**
  * Official plugin management client. All calls use the explicit manager header on the GUI port and the
  * shared loopback-bound transport. Writes are serialized for this client and are never retried.
@@ -271,6 +274,9 @@ class PluginManagementClient(
             try {
                 checkCurrent()
                 block(body).also { checkCurrent() }
+            } catch (held: PluginInstallHeldException) {
+                checkCurrent()
+                throw held
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -289,17 +295,33 @@ class PluginManagementClient(
     }
 
     private fun writePlugin(op: String, payload: JsonObject): PluginSnapshot =
-        writeRequest("/api/plugins/$op", payload) { parseSnapshot(it) }
+        writeRequest("/api/plugins/$op", payload) { raw ->
+            val root = json.parseToJsonElement(raw).jsonObject
+            if ("held" in root) {
+                check(op == "add" && "plugins" !in root)
+                val held = root.getValue("held").jsonObject
+                check(held.text("spec") == payload.text("spec"))
+                val report = held.getValue("report").jsonObject
+                check("off" !in report || report["off"] == kotlinx.serialization.json.JsonPrimitive(false))
+                val warnings = report.objectList("findings").count {
+                    it.text("level") == "warn" && it.text("kind").isNotBlank()
+                }
+                check(warnings > 0)
+                throw PluginInstallHeldException(warnings)
+            }
+            parseSnapshot(root)
+        }
 
-    private fun parseSnapshot(raw: String): PluginSnapshot {
-        val root = json.parseToJsonElement(raw).jsonObject
+    private fun parseSnapshot(raw: String): PluginSnapshot = parseSnapshot(json.parseToJsonElement(raw).jsonObject)
+
+    private fun parseSnapshot(root: JsonObject): PluginSnapshot {
         val entries = root.objectList("plugins")
         return PluginSnapshot(entries = entries.map(::parsePlugin), bun = root.bool("bun"), bunVersion = root.text("bunVersion"))
     }
 
     private fun readStateObject(value: JsonObject?): PluginSnapshot {
         if (value == null) throw PluginReadException()
-        return parseSnapshot(value.toString())
+        return parseSnapshot(value)
     }
 
     private fun parsePlugin(value: JsonObject): ManagedPlugin {

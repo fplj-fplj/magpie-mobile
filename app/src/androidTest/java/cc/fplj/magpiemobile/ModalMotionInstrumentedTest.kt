@@ -32,13 +32,16 @@ import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -123,7 +126,12 @@ class ModalMotionInstrumentedTest {
         val fixture = ModalFixtureState().apply { acceptDismiss.set(false) }
         showModal(fullScreen = true, fixture = fixture)
         assertIndependentWindow(fixture)
-        compose.onNodeWithTag("modal-draft").performTextReplacement("protected unsaved draft")
+        // Edit without requesting keyboard focus. A delayed IME show can otherwise
+        // consume the single back commit intended for the rejecting dialog.
+        compose.onNodeWithTag("modal-draft").performSemanticsAction(SemanticsActions.SetText) {
+            assertTrue(it(AnnotatedString("protected unsaved draft")))
+        }
+        compose.onNodeWithTag("modal-draft").assertTextEquals("protected unsaved draft")
 
         startBack(fixture, progress = 0.6f)
         compose.runOnUiThread { dispatcher(fixture).onBackPressed() }

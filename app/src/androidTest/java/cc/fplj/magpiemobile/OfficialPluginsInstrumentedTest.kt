@@ -222,7 +222,16 @@ class OfficialPluginsInstrumentedTest {
                     client.setOff(middleware.absolutePath, false)
                     for (remote in listOf("@magpie-community/tools-calc@0.1.0",
                         "github:guotree/magpie-websearch#3ff2a8deec6742d1f74e3a65c3b006405ac27615")) {
-                        val added = client.add(remote)
+                        val added = try {
+                            client.add(remote)
+                        } catch (held: PluginInstallHeldException) {
+                            // A checked GitHub package can be held for human review. Do not acknowledge it.
+                            assertTrue(remote.startsWith("github:") && held.warningCount > 0)
+                            assertTrue(client.plugins().entries.none {
+                                it.spec == remote || it.packageId == "@guotree/magpie-websearch"
+                            })
+                            continue
+                        }
                         val entry = added.entries.first { it.spec == remote ||
                             (remote.startsWith("@magpie-community/tools-calc") && it.packageId == "@magpie-community/tools-calc") ||
                             (remote.startsWith("github:") && it.packageId == "@guotree/magpie-websearch") }
