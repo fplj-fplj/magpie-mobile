@@ -386,6 +386,9 @@ private fun JsonObject.array(field: String, required: Boolean = false): JsonArra
 private fun <T> immutable(values: List<T>): List<T> = Collections.unmodifiableList(ArrayList(values))
 
 /** Hide suspect metadata echoes too, not only obvious raw key fields. No source JSON escapes. */
+/** Reject an ID that the safe list reader would hide as a credential. */
+fun providerIdLooksSensitive(id: String): Boolean = ProviderMetadataRedactor(JsonObject(emptyMap())).sensitive(id)
+
 private class ProviderMetadataRedactor(root: JsonObject, submittedSecrets: List<String> = emptyList()) {
     private val forbidden = mutableListOf<String>()
     init { forbidden.addAll(submittedSecrets.filter { it.isNotEmpty() }); collect(root, false) }

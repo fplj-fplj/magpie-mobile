@@ -14,6 +14,8 @@ class ProviderEditorPolicyTest {
         assertEquals("gemini-2", ProviderIdentity.suggest("Gemini", "", emptySet()))
         assertEquals("example", ProviderIdentity.suggest("", "api.example.com", emptySet()))
         assertNull(ProviderIdentity.error("saved_old", "saved_old", emptySet()))
+        assertEquals("custom", ProviderIdentity.suggest("SK-test", "", emptySet()))
+        assertTrue(ProviderIdentity.error("a".repeat(40), null, emptySet()) != null)
         assertTrue(ProviderIdentity.error("duplicate", "saved", setOf("duplicate")) != null)
     }
 

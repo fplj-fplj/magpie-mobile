@@ -10,11 +10,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -37,6 +39,7 @@ internal fun providerFieldColors() = OutlinedTextFieldDefaults.colors(
 )
 
 @Composable
+@OptIn(ExperimentalComposeUiApi::class)
 internal fun ProviderIdentityFields(
     name: String, id: String, savedId: String?, automatic: Boolean, idError: String?, enabled: Boolean,
     onName: (String) -> Unit, onId: (String?) -> Unit,
@@ -48,7 +51,7 @@ internal fun ProviderIdentityFields(
                 OutlinedTextField(
                     value = name, onValueChange = onName, enabled = enabled, singleLine = true,
                     label = { Text("提供商名称") }, shape = MaterialTheme.shapes.medium,
-                    colors = providerFieldColors(), modifier = modifier.testTag("provider-name"),
+                    colors = providerFieldColors(), modifier = modifier.testTag("provider-name").semantics { testTagsAsResourceId = true },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                 )
             }
@@ -56,7 +59,7 @@ internal fun ProviderIdentityFields(
                 OutlinedTextField(
                     value = id, onValueChange = onId, enabled = enabled, singleLine = true,
                     label = { Text("内部标识") }, shape = MaterialTheme.shapes.medium,
-                    colors = providerFieldColors(), modifier = modifier.testTag("provider-id"),
+                    colors = providerFieldColors(), modifier = modifier.testTag("provider-id").semantics { testTagsAsResourceId = true },
                     isError = idError != null,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Next),
                     trailingIcon = {

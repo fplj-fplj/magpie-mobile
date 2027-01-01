@@ -2,6 +2,7 @@ package cc.fplj.magpiemobile
 
 import cc.fplj.magpiemobile.core.ProviderApi
 import cc.fplj.magpiemobile.core.ProviderBaseUrl
+import cc.fplj.magpiemobile.core.providerIdLooksSensitive
 
 internal object ProviderIdentity {
     // These names already identify gateway routes or built-in accounts.
@@ -18,15 +19,17 @@ internal object ProviderIdentity {
         val stem = latin.lowercase().replace(separator, "-").trim('-')
             .ifBlank { ProviderBaseUrl.suggestId(url) }.ifBlank { "custom" }
             .take(30).trimEnd('-')
-        var candidate = stem
+        val safeStem = if (providerIdLooksSensitive(stem) || providerIdLooksSensitive("$stem-2")) "custom" else stem
+        var candidate = safeStem
         var count = 2
-        while (candidate in used || candidate in reserved) candidate = "$stem-${count++}"
+        while (candidate in used || candidate in reserved) candidate = "$safeStem-${count++}"
         return candidate
     }
 
     fun error(id: String, current: String?, used: Set<String>): String? = when {
         id == current -> null
         id.length > 64 || !legal.matches(id) -> "请用小写字母和数字，单词间可用短横线，最多 64 位"
+        providerIdLooksSensitive(id) -> "标识看起来像密钥，请换一个简短名称"
         id in used || id in reserved -> "标识已占用，请换一个或跟随名称"
         else -> null
     }
