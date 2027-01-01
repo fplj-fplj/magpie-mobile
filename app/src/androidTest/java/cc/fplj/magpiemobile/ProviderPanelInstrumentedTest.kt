@@ -116,6 +116,35 @@ class ProviderPanelInstrumentedTest {
         }
     }
 
+    @Test fun providerDraftFollowsNameUntilOverriddenAndSwitchesApi() {
+        ProviderPanelHttpPeer().use { peer ->
+            withPanel(peer) {
+                awaitEnabled(ROW)
+                compose.onNodeWithText("添加").performScrollTo().performClick()
+                compose.waitUntil(10_000) { compose.onAllNodesWithText("自定义连接").fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithText("自定义连接").performScrollTo().performClick()
+                compose.waitUntil(10_000) { compose.onAllNodesWithTag("provider-name").fetchSemanticsNodes().isNotEmpty() }
+                val name = compose.onNodeWithTag("provider-name")
+                val id = compose.onNodeWithTag("provider-id")
+                fun assertId(value: String) {
+                    id.assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString(value)))
+                }
+                name.performTextReplacement("North Star")
+                assertId("north-star")
+                id.performTextReplacement("personal")
+                name.performTextReplacement("Office API")
+                assertId("personal")
+                compose.onNodeWithText("跟随名称").performScrollTo().performClick()
+                assertId("office-api")
+                for (api in listOf("responses", "gemini", "anthropic", "chat")) {
+                    compose.onNodeWithTag("provider-api-$api").performScrollTo().performClick().assertIsSelected()
+                }
+                assertId("office-api")
+                assertTrue(peer.editRequests.isEmpty())
+            }
+        }
+    }
+
     @Test fun visibleApiKeySystemCopyAndCutAreMarkedSensitiveAndPasteStillWorks() {
         ProviderPanelHttpPeer().use { peer ->
             withPanel(peer) {

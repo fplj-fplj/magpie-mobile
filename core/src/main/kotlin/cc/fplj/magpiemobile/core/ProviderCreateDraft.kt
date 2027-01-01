@@ -21,16 +21,12 @@ class ProviderCreateDraft(
     modelIds: List<String>,
     val allowLoopbackHttp: Boolean = false,
     serverPin: String = "",
+    val api: ProviderApi = ProviderApi.CHAT,
 ) {
     private val serverPin: String = providerServerPin(serverPin)
     val id: String = providerCreateId(id)
     val name: String = providerName(name)
-    // The core appends "/chat/completions" to the saved value, so store the base only.
-    // Accepting a pasted full endpoint here would otherwise produce a doubled path (404).
-    // The core appends "/chat/completions" to the saved value, so store the base only.
-    // Normalize first (adds a scheme / drops a pasted endpoint), then apply the caller's
-    // explicit loopback-HTTP opt-in to the canonical result.
-    val chatUrl: String = providerChatUrl(ProviderBaseUrl.normalize(chatUrl), allowLoopbackHttp)
+    val chatUrl: String = providerChatUrl(ProviderBaseUrl.normalize(chatUrl, api), allowLoopbackHttp)
     val modelIds: List<String> = providerModelIds(modelIds)
     private var secret: String = apiKey
     private var submitted = false
@@ -47,6 +43,7 @@ class ProviderCreateDraft(
         val key = providerApiKey(secret, allowBlank = false)
         return buildJsonObject {
             put("new", true); put("id", id); put("name", name); put("chat", chatUrl); put("key", key)
+            if (api != ProviderApi.CHAT) put("baseAPI", api.wire)
             put("models", buildJsonArray { modelIds.forEach { add(JsonPrimitive(it)) } })
             // Empty alone can mean ALL in the core. Creation always expresses Select none.
             put("noModels", modelIds.isEmpty())
@@ -65,7 +62,7 @@ class ProviderCreateDraft(
 }
 
 /** Editing requires a freshly obtained safe snapshot and its opaque revision.
- * null means untouched; identical values are omitted. No rename, delete or advanced fields.
+ * null means untouched; identical values are omitted. The original ID addresses the snapshot even during rename.
  * An explicitly edited empty model list means Select none, never accidentally Select all.
  */
 class ProviderEditDraft(
@@ -76,14 +73,18 @@ class ProviderEditDraft(
     modelIds: List<String>? = null,
     val allowLoopbackHttp: Boolean = false,
     serverPin: String? = null,
+    val api: ProviderApi = snapshot.api,
+    newId: String = snapshot.id,
 ) {
+    val id = if (newId == snapshot.id) snapshot.id else providerCreateId(newId)
+    private val apiDirty = api != snapshot.api
     private val changedServerPin = serverPin?.let { providerServerPin(it) }
     private val changedName = name?.let { providerName(it) }
     private val changedChat = chatUrl?.let {
         // A trusted unchanged loopback URL is not a new opt-in/change of endpoint.
-        if (it == snapshot.chatUrl) null
+        if (!apiDirty && it == snapshot.chatUrl) null
         // Same base-only rule as creation: the core appends the protocol path itself.
-        else providerChatUrl(ProviderBaseUrl.normalize(it), allowLoopbackHttp)
+        else providerChatUrl(ProviderBaseUrl.normalize(it, api), allowLoopbackHttp)
     }
     private val changedModels = modelIds?.let { providerModelIds(it) }
     private var secret = apiKey
@@ -106,9 +107,11 @@ class ProviderEditDraft(
         val modelsDirty = changedModels != null &&
             (changedModels != snapshot.modelIds || changedModels.isEmpty() != snapshot.noModels)
         val pinDirty = changedServerPin != null && changedServerPin != snapshot.serverPin
-        if (!nameDirty && !chatDirty && !modelsDirty && !pinDirty && key.isEmpty()) throw ProviderEditPreconditionException()
+        if (id == snapshot.id && !apiDirty && !nameDirty && !chatDirty && !modelsDirty && !pinDirty && key.isEmpty()) throw ProviderEditPreconditionException()
         return buildJsonObject {
             put("id", snapshot.id); put("revision", snapshot.revision)
+            if (id != snapshot.id) put("newID", id)
+            if (apiDirty) put("baseAPI", api.wire)
             if (nameDirty) put("name", changedName!!)
             if (chatDirty) put("chat", changedChat!!)
             if (key.isNotEmpty()) put("key", key) // blank keeps the existing credential; never clear it

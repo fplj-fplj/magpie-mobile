@@ -287,7 +287,7 @@ class ApplyMobileCoreTests(unittest.TestCase):
             self.assertNotIn(unsafe, source)
         routes = (root / "overlay/internal/gui/mobile_providers.go").read_text(encoding="utf-8")
         self.assertIn("/api/mobile/providers/models", routes)
-        self.assertIn("[]string{\"chat\", \"key\", \"id\", \"revision\", \"serverPin\"}", routes)
+        self.assertIn("[]string{\"chat\", \"key\", \"id\", \"revision\", \"serverPin\", \"baseAPI\"}", routes)
         policy = (root / "overlay/internal/gui/mobile_policy.go").read_text(encoding="utf-8")
         self.assertIn("providerModelDiscovery", policy)
 
@@ -300,7 +300,7 @@ class ApplyMobileCoreTests(unittest.TestCase):
         self.assertEqual({p["path"] for p in manifest["patches"]}, {
             "internal/gateway/gateway.go", "internal/gateway/goroutines.go", "internal/gateway/lan.go",
             "internal/gui/web.go", "internal/gui/api.go", "internal/gui/update.go",
-            "internal/cli/web_cli.go", "internal/provider/provider.go", "internal/gui/gatewaymode.go",
+            "internal/cli/web_cli.go", "internal/provider/provider.go", "internal/provider/rename.go", "internal/gui/gatewaymode.go",
             "internal/plugin/host.go", "internal/plugin/store.go",
             "internal/gui/backup.go", "internal/gui/assets/syncfiles.js",
         })

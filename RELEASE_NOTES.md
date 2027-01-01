@@ -1,3 +1,10 @@
+## Magpie-Mobile 0.1.96-upstream-v0.1.8082
+
+- 提供商名称和内部标识放在同一处。新建时自动跟随名称，手动填写后可一键恢复跟随。已有连接可单独修改标识，保存后保留旧标识作为别名。
+- 自定义连接支持 OpenAI Chat Completions、Responses、Gemini 和 Anthropic Messages，可预览请求路径。新增 Google Gemini 和 Anthropic 模板。
+- 调整深浅色页面、导航状态、网关列表、聊天输入区和提供商表单，减少重复说明和边框。
+- Android 宿主核心为 `0.1.8082-androidhost.5`，应用 versionCode 为 `97`。
+
 ## Magpie-Mobile 0.1.95-upstream-v0.1.8082（自动同步候选）
 
 - 上游核心：`v0.1.8055` → `v0.1.8082`。

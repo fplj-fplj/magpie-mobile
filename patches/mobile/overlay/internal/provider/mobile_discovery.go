@@ -28,6 +28,7 @@ const mobileModelsCount = 1000
 
 type MobileModelDiscoveryRequest struct {
 	Chat string `json:"chat"`
+	BaseAPI string `json:"baseAPI,omitempty"`
 	Key *string `json:"key,omitempty"`
 	ID *string `json:"id,omitempty"`
 	Revision *string `json:"revision,omitempty"`
@@ -79,7 +80,7 @@ func mobileDiscoveryCredentials(ctx context.Context, in MobileModelDiscoveryRequ
 			if !mobileSupported(p) { return ErrMobileProviderUnsupported }
 			snapshot, err := mobileSnapshot(p, raw); if err != nil { return err }
 			if !hmac.Equal([]byte(*in.Revision), []byte(snapshot.Revision)) { return ErrMobileProviderRevision }
-			oldOrigin, err := mobileModelsOrigin(p.Chat)
+			oldOrigin, err := mobileModelsOrigin(snapshot.Chat)
 			if err != nil { return ErrMobileProviderInvalid }
 			if key == "" {
 				if oldOrigin != origin { return mobileModelsError(400, "provider_models_origin_changed", "changing provider origin requires an explicit API key for this read") }
@@ -191,7 +192,28 @@ func mobileDiscoverModels(parent context.Context, in MobileModelDiscoveryRequest
 	if !mobilepolicy.Enabled { return MobileModelCatalog{}, ErrMobileProviderUnsupported }
 	ctx, cancel := context.WithTimeout(parent, mobileModelsTimeout)
 	defer cancel()
-	bases, err := mobileDiscoveryBases(in.Chat); if err != nil { return MobileModelCatalog{}, err }
+	api := Protocol(in.BaseAPI)
+	if api == "" { api = Chat }
+	var bases []string
+	suffix := "/models"
+	switch api {
+	case Chat, Responses:
+		var err error
+		bases, err = mobileDiscoveryBases(in.Chat)
+		if err != nil { return MobileModelCatalog{}, err }
+	case Anthropic, Gemini:
+		base, err := mobileChat(in.Chat)
+		if err != nil { return MobileModelCatalog{}, err }
+		u, err := url.Parse(base)
+		if err != nil || (u.Path != "" && path.Clean(u.Path) != u.Path) { return MobileModelCatalog{}, ErrMobileProviderInvalid }
+		if api == Anthropic {
+			bases, suffix = []string{anthropicBase(base)}, "/v1/models"
+		} else {
+			bases = []string{GeminiAsked(base)}
+		}
+	default:
+		return MobileModelCatalog{}, ErrMobileProviderInvalid
+	}
 	key, pin, err := mobileDiscoveryCredentials(ctx, in); if err != nil { return MobileModelCatalog{}, err }
 	defer func() { key = ""; in.Key = nil; in.ServerPin = nil }()
 	for _, base := range bases { if mobileModelsContainKey(base, key) { return MobileModelCatalog{}, ErrMobileProviderInvalid } }
@@ -199,11 +221,19 @@ func mobileDiscoverModels(parent context.Context, in MobileModelDiscoveryRequest
 	defer transport.CloseIdleConnections()
 	client := &http.Client{Transport: transport, Timeout: mobileModelsTimeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	for index, base := range bases {
-		request, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/models", nil)
+		request, err := http.NewRequestWithContext(ctx, http.MethodGet, base+suffix, nil)
 		if err != nil { return MobileModelCatalog{}, ErrMobileProviderInvalid }
 		request.Header.Set("Accept", "application/json")
 		request.Header.Set("Accept-Encoding", "identity")
-		if key != "" { request.Header.Set("Authorization", "Bearer "+key) }
+		switch api {
+		case Anthropic:
+			request.Header.Set("anthropic-version", "2023-06-01")
+			if key != "" { request.Header.Set("x-api-key", key) }
+		case Gemini:
+			if key != "" { request.Header.Set("x-goog-api-key", key) }
+		default:
+			if key != "" { request.Header.Set("Authorization", "Bearer "+key) }
+		}
 		response, err := client.Do(request)
 		if err != nil { return MobileModelCatalog{}, mobileModelsNetworkError(ctx, err) }
 		status := response.StatusCode
@@ -227,7 +257,7 @@ func mobileDiscoverModels(parent context.Context, in MobileModelDiscoveryRequest
 		response.Body.Close()
 		if err != nil { return MobileModelCatalog{}, mobileModelsNetworkError(ctx, err) }
 		if len(raw) > mobileModelsBytes { return MobileModelCatalog{}, mobileModelsError(502, "provider_models_too_large", "model directory exceeded its safe size limit") }
-		models, err := mobileParseModels(raw, key)
+		models, err := mobileParseModels(raw, key, api)
 		if err != nil { return MobileModelCatalog{}, err }
 		return MobileModelCatalog{models, base}, nil
 	}
@@ -276,12 +306,17 @@ func mobileModelsContainKey(value, key string) bool {
 	return false
 }
 
-func mobileParseModels(raw []byte, key string) ([]MobileModelSummary, error) {
+func mobileParseModels(raw []byte, key string, api Protocol) ([]MobileModelSummary, error) {
 	invalid := func() error { return mobileModelsError(502, "provider_models_invalid", "supplier returned an invalid model directory") }
 	if !mobileUnambiguousJSON(raw) { return nil, invalid() }
 	var envelope map[string]json.RawMessage
 	if json.Unmarshal(raw, &envelope) != nil { return nil, invalid() }
-	data, ok := envelope["data"]
+	listField, idField, labelField := "data", "id", "name"
+	switch api {
+	case Gemini: listField, idField, labelField = "models", "name", "displayName"
+	case Anthropic: labelField = "display_name"
+	}
+	data, ok := envelope[listField]
 	if !ok || !bytes.HasPrefix(bytes.TrimSpace(data), []byte("[")) { return nil, invalid() }
 	var rows []map[string]json.RawMessage
 	if json.Unmarshal(data, &rows) != nil || len(rows) > mobileModelsCount { return nil, invalid() }
@@ -289,13 +324,22 @@ func mobileParseModels(raw []byte, key string) ([]MobileModelSummary, error) {
 	seen := map[string]bool{}
 	for _, row := range rows {
 		var id, name string
-		if json.Unmarshal(row["id"], &id) != nil { return nil, invalid() }
-		if value, ok := row["name"]; ok && json.Unmarshal(value, &name) != nil { return nil, invalid() }
+		if json.Unmarshal(row[idField], &id) != nil { return nil, invalid() }
+		if value, ok := row[labelField]; ok && json.Unmarshal(value, &name) != nil { return nil, invalid() }
 		var err error
 		id, err = mobileText(id, 256); if err != nil { return nil, invalid() }
 		name = strings.TrimSpace(name)
 		if name != "" { name, err = mobileText(name, 120); if err != nil { return nil, invalid() } }
 		if mobileModelsContainKey(id, key) || mobileModelsContainKey(name, key) { return nil, mobileModelsError(502, "provider_models_sensitive_content", "supplier model directory contained sensitive content") }
+		if api == Gemini {
+			id = strings.TrimPrefix(id, "models/")
+			if id == "" || id != strings.TrimSpace(id) { return nil, invalid() }
+			if methods, ok := row["supportedGenerationMethods"]; ok {
+				var supported []string
+				if json.Unmarshal(methods, &supported) != nil { return nil, invalid() }
+				if !slices.Contains(supported, "generateContent") && !slices.Contains(supported, "streamGenerateContent") { continue }
+			}
+		}
 		if !seen[id] { models = append(models, MobileModelSummary{id, name}); seen[id] = true }
 	}
 	return models, nil

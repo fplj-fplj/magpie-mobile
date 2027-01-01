@@ -247,10 +247,10 @@ private object OfflineTypefaceLoader : AndroidFont.TypefaceLoader {
 private const val LXGW_WENKAI_LITE_SIZE = 13_949_472L
 // —— 圆角：克制的中等圆角，管理界面保持信息密度 ——
 private val AnthropicShapes = Shapes(
-    extraSmall = RoundedCornerShape(6.dp),
-    small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(14.dp),
-    large = RoundedCornerShape(20.dp),
+    extraSmall = RoundedCornerShape(12.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(22.dp),
     extraLarge = RoundedCornerShape(28.dp),
 )
 

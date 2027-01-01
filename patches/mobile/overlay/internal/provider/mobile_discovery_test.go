@@ -148,7 +148,7 @@ func TestMobileModelsDiscoveryRejectsMalformedOversizeAndSecretEcho(t *testing.T
 	rows := make([]map[string]string, mobileModelsCount+1)
 	for i := range rows { rows[i] = map[string]string{"id":"same-id"} }
 	body, _ := json.Marshal(map[string]any{"data": rows})
-	if _, err := mobileParseModels(body, ""); err == nil { t.Fatal("oversize model count accepted") }
+	if _, err := mobileParseModels(body, "", Chat); err == nil { t.Fatal("oversize model count accepted") }
 }
 
 func mobileDiscoveryStringPointer(s string) *string { return &s }
@@ -181,4 +181,31 @@ func TestMobileModelsDiscoveryTimeoutAndInvalidDraftNoWrite(t *testing.T) {
 	if _, err := os.Stat(Path()); !os.IsNotExist(err) { t.Fatal("discovery modified provider config") }
 	transport := mobileDiscoveryTransport(); defer transport.CloseIdleConnections()
 	if mobileModelsTimeout != 8*time.Second || mobileModelsBytes != 2<<20 || transport.Proxy != nil || transport.TLSClientConfig.InsecureSkipVerify || !transport.DisableCompression { t.Fatal("safe directory transport limits changed") }
+}
+
+func TestMobileModelsProtocolCatalogs(t *testing.T) {
+	mobileProviderHome(t)
+	key := "private-test-credential-1234"
+	for _, test := range []struct{ api, base, path, header, auth, response string }{
+		{"responses", "/v1", "/v1/models", "Authorization", "Bearer "+key, `{"data":[{"id":"sample","name":"Sample"}]}`},
+		{"anthropic", "/proxy", "/proxy/v1/models", "x-api-key", key, `{"data":[{"id":"sample","display_name":"Sample"}]}`},
+		{"gemini", "/v1beta", "/v1beta/models", "x-goog-api-key", key, `{"models":[{"name":"models/sample","displayName":"Sample","supportedGenerationMethods":["generateContent"]},{"name":"models/embed","supportedGenerationMethods":["embedContent"]}]}`},
+	} {
+		t.Run(test.api, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != "GET" || r.URL.RequestURI() != test.path || r.Header.Get(test.header) != test.auth { t.Error("incorrect protocol request") }
+				if test.api == "anthropic" && r.Header.Get("anthropic-version") != "2023-06-01" { t.Error("missing API version") }
+				for _, h := range []string{"Authorization", "x-api-key", "x-goog-api-key"} {
+					if h != test.header && r.Header.Get(h) != "" { t.Error("unexpected credential header") }
+				}
+				_, _ = w.Write([]byte(test.response))
+			}))
+			defer server.Close()
+			base := server.URL + test.base
+			catalog, err := MobileDiscoverModels(context.Background(), MobileModelDiscoveryRequest{Chat: base, BaseAPI: test.api, Key: &key})
+			if err != nil || catalog.BaseURL != base || len(catalog.Models) != 1 || catalog.Models[0] != (MobileModelSummary{"sample", "Sample"}) {
+				t.Fatal("wrong model directory", err)
+			}
+		})
+	}
 }

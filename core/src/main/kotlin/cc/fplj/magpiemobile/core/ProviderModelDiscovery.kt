@@ -5,45 +5,56 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
+enum class ProviderApi(val wire: String, val endpoint: String) {
+    CHAT("chat", "/chat/completions"),
+    RESPONSES("responses", "/responses"),
+    GEMINI("gemini", "/models/{model}:generateContent"),
+    ANTHROPIC("anthropic", "/v1/messages");
+
+    val openAI: Boolean get() = this == CHAT || this == RESPONSES
+}
+
 /** Pure URL normalization, not permission to contact a host. HTTP still requires explicit
  * allowLoopbackHttp at discovery/save. localhost is not silently rewritten: the core accepts
  * literal 127.0.0.1 or [::1] with a port, not HTTP DNS aliases.
  */
 object ProviderBaseUrl {
-    /** Canonical base without trailing slash. Root input gets /v1; known full endpoint suffixes
-     * are removed, with an explicit root endpoint preserving its root (no invented /v1).
-     * Non-root custom prefixes are kept exactly, never appended with a second /v1.
-     */
-    fun normalize(input: String): String {
+    // Only a bare OpenAI origin implies /v1. The gateway appends /v1/messages
+    // to an Anthropic root and uses /v1beta for an unversioned Gemini host.
+    fun normalize(input: String, api: ProviderApi = ProviderApi.CHAT): String {
         val candidate = inputUri(input)
         val path = candidate.rawPath.orEmpty().trimEnd('/')
-        var basePath = path
-        var fullEndpoint = false
-        for (suffix in listOf("/chat/completions", "/responses", "/models")) {
-            if (basePath.endsWith(suffix)) {
-                basePath = basePath.removeSuffix(suffix).trimEnd('/')
-                fullEndpoint = true
-                break
+        val stem = when (api) {
+            ProviderApi.ANTHROPIC -> path.removeSuffix("/messages").removeSuffix("/models").removeSuffix("/v1")
+            ProviderApi.GEMINI -> path.replace(geminiEndpoint, "").ifEmpty { "/v1beta" }
+            else -> {
+                val suffix = listOf("/chat/completions", "/responses", "/models")
+                    .firstOrNull { path.endsWith(it, ignoreCase = true) }
+                if (suffix != null) path.dropLast(suffix.length) else path.ifEmpty { "/v1" }
             }
         }
-        if (basePath.isEmpty() && !fullEndpoint) basePath = "/v1"
-        val base = candidate.scheme.lowercase() + "://" + candidate.rawAuthority.lowercase() + basePath
+        val base = candidate.scheme.lowercase() + "://" + candidate.rawAuthority.lowercase() + stem.trimEnd('/')
         return try { providerChatUrl(base, true) } catch (_: Exception) { throw invalidBaseUrl() }
     }
 
-    /** A saved root is explicit, unlike a new bare-origin input that defaults to /v1. Represent
-     * it by its full endpoint in the editable form so later discovery/save preserves that root.
-     * Other inputs keep the existing normalization, including legacy pasted endpoint repair.
-     */
-    fun storedBaseFormValue(input: String): String {
+    private val geminiEndpoint = Regex("/models(?:/[^/]+)?$")
+
+    fun storedBaseFormValue(input: String, api: ProviderApi = ProviderApi.CHAT): String {
         val candidate = inputUri(input)
-        val base = if (candidate.rawPath.orEmpty().trimEnd('/').isEmpty()) {
+        val base = if (api.openAI && candidate.rawPath.orEmpty().trimEnd('/').isEmpty()) {
             candidate.toString().trimEnd('/')
-        } else {
-            normalize(input)
-        }
-        return if (URI(base).rawPath.orEmpty().isEmpty()) base + "/chat/completions" else base
+        } else normalize(input, api)
+        return if (api.openAI && URI(base).rawPath.orEmpty().isEmpty()) base + api.endpoint else base
     }
+
+    // Preserve a bare host so the new protocol can apply its own default version.
+    // A pasted endpoint, in contrast, must lose the old method.
+    fun switchApi(input: String, from: ProviderApi, to: ProviderApi): String = runCatching {
+        val path = inputUri(input).rawPath.orEmpty().trimEnd('/')
+        if (path.isEmpty()) return input
+        val base = normalize(input, from)
+        if (from.openAI && to.openAI) storedBaseFormValue(base, to) else base
+    }.getOrDefault(input)
 
     /** Empty means no suggestion yet. Callers keep their own id/name-dirty flags, so a user's
      * manual edits are never overwritten by subsequent URL/debounce results.
@@ -63,13 +74,13 @@ object ProviderBaseUrl {
         when {
             host == "127.0.0.1" || host == "::1" -> "本机服务 " + uri.port
             host == "api.openai.com" || host == "openai.com" -> "OpenAI"
+            host == "api.anthropic.com" -> "Anthropic"
+            host == "generativelanguage.googleapis.com" -> "Google Gemini"
+            host == "openrouter.ai" -> "OpenRouter"
             host == "api.deepseek.com" || host == "deepseek.com" -> "DeepSeek"
             else -> suggestionStem(host).take(120)
         }
     } catch (_: Exception) { "" }
-
-    internal fun chatEndpoint(input: String, allowLoopbackHttp: Boolean): String =
-        providerChatUrl(normalize(input) + "/chat/completions", allowLoopbackHttp)
 
     /** Validate an actual returned stem without inventing /v1; origin must be checked by caller. */
     internal fun returnedBase(input: String): String =
@@ -118,9 +129,10 @@ class ProviderModelDiscoveryRequest(
     val revision: String? = null,
     val allowLoopbackHttp: Boolean = false,
     serverPin: String? = null,
+    val api: ProviderApi = ProviderApi.CHAT,
 ) {
-    val chatUrl: String = ProviderBaseUrl.chatEndpoint(chatUrl, allowLoopbackHttp)
-    val baseUrl: String = ProviderBaseUrl.normalize(chatUrl)
+    val baseUrl: String = ProviderBaseUrl.normalize(chatUrl, api)
+    val chatUrl: String = providerChatUrl(if (api.openAI) baseUrl + api.endpoint else baseUrl, allowLoopbackHttp)
     private val serverPin: String? = serverPin?.let { providerServerPin(it) }
     private var secret = apiKey
     init {
@@ -135,6 +147,7 @@ class ProviderModelDiscoveryRequest(
         val key = providerApiKey(secret, allowBlank = true)
         return buildJsonObject {
             put("chat", chatUrl)
+            if (api != ProviderApi.CHAT) put("baseAPI", api.wire)
             if (key.isNotEmpty()) put("key", key)
             if (providerId != null) { put("id", providerId); put("revision", revision!!) }
             serverPin?.let { put("serverPin", it) }

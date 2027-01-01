@@ -65,13 +65,18 @@ fun ProvidersPanel(
     var open by remember { mutableStateOf(false) }
     var modelPickerOpen by remember { mutableStateOf(false) }
     var snapshot by remember { mutableStateOf<ProviderEditSnapshot?>(null) }
-    var id by remember { mutableStateOf("") }
+    var manualId by remember { mutableStateOf<String?>(null) }
+    var api by remember { mutableStateOf(ProviderApi.CHAT) }
     var name by remember { mutableStateOf("") }
     var baseUrl by remember { mutableStateOf("") }
     var key by remember { mutableStateOf("") }
     var showKey by remember { mutableStateOf(false) }
     var nameTouched by remember { mutableStateOf(false) }
-    var idTouched by remember { mutableStateOf(false) }
+    val usedIds = remember(providers, snapshot) {
+        providers?.providers.orEmpty().map { it.id }.toSet() - snapshot?.id.orEmpty()
+    }
+    val id = manualId ?: remember(name, baseUrl, usedIds) { ProviderIdentity.suggest(name, baseUrl, usedIds) }
+    val idError = ProviderIdentity.error(id, snapshot?.id, usedIds)
     var localHttp by remember { mutableStateOf(false) }
     var manual by remember { mutableStateOf(false) }
     var manualText by remember { mutableStateOf("") }
@@ -95,7 +100,7 @@ fun ProvidersPanel(
     var confirmDisable by remember { mutableStateOf(false) }
     var serverPin by remember { mutableStateOf("") }
     var editorTab by rememberSaveable { mutableStateOf(0) }
-    val editorScrolls = listOf(rememberScrollState(), rememberScrollState(), rememberScrollState())
+    val editorScrolls = androidx.compose.runtime.key(open) { listOf(rememberScrollState(), rememberScrollState(), rememberScrollState()) }
     val providerStatus by connection.status.collectAsStateWithLifecycle()
     val sessionKey = if (enabled) providerStatus.providerSession else null
     val listReady = listHealthy && externalRefresh.isConfirmed(sessionKey, externalRevision)
@@ -123,7 +128,7 @@ fun ProvidersPanel(
     fun listReadCurrent(ticket: ProviderExternalRefreshTicket, sequence: Long): Boolean =
         current(ticket.session, sequence) && ticket.isCurrent(currentSession(), latestExternalRevision)
     fun errorText(e: Exception): String = when (e) {
-        is ProviderAlreadyExistsException -> "标识已被占用，请刷新列表并编辑已有提供商，或修改高级标识。"
+        is ProviderAlreadyExistsException -> "标识已被占用，请刷新列表并编辑已有提供商，或在配置中修改内部标识。"
         is ProviderRevisionConflictException -> "配置已变化，请重新打开编辑；没有覆盖新配置。"
         is ProviderConfigurationUnreadableException -> "核心配置文件异常，写入暂停；请保留文件并排查。"
         is ProviderUnsupportedException -> "此类型暂不支持基础编辑，原配置保持。"
@@ -146,8 +151,8 @@ fun ProvidersPanel(
         ++catalogSequence
         close()
         addSheet = false
-        snapshot = null; id = ""; name = ""; baseUrl = ""; serverPin = ""
-        nameTouched = false; idTouched = false; localHttp = false; manual = false
+        snapshot = null; manualId = null; name = ""; baseUrl = ""; serverPin = ""
+        nameTouched = false; localHttp = false; manual = false
         selected = emptyList(); modelOptions = emptyList(); manualText = ""
         policy = ProviderEditorPolicy(true); selectionMutation++
         discoveryLoading = false; discoveryDone = false; discoveryError = ""; editorTab = 0
@@ -196,10 +201,11 @@ fun ProvidersPanel(
             finally { if (sequence == operationSequence) setBusy(false) }
         }
     }
-    fun newProvider(presetId: String = "", presetName: String = "", url: String = "") {
+    fun newProvider(template: ProviderAddTemplate) {
         if (!listIsReady() || recoveryRequired || busy || operationBusy) return
-        snapshot = null; id = presetId; name = presetName; baseUrl = url; key = ""; serverPin = ""
-        idTouched = false; nameTouched = false; localHttp = false; manual = false; showKey = false
+        snapshot = null; manualId = null; api = template.api
+        name = template.name; baseUrl = template.baseUrl; key = ""; serverPin = ""
+        nameTouched = template.baseUrl.isNotEmpty(); localHttp = false; manual = false; showKey = false
         selected = emptyList(); modelOptions = emptyList(); policy = ProviderEditorPolicy(true)
         discoveryDone = false; discoveryError = ""; message = ""; manualText = ""; editorTab = 0
         modelPickerOpen = false; catalogBaseAdopted = false
@@ -224,7 +230,7 @@ fun ProvidersPanel(
             refresh(force = true)
         }
     }
-    val normalized = try { ProviderBaseUrl.normalize(baseUrl) } catch (_: Exception) { "" }
+    val normalized = try { ProviderBaseUrl.normalize(baseUrl, api) } catch (_: Exception) { "" }
     val newOriginNeedsKey = snapshot != null && key.isBlank() && normalized.isNotEmpty() && run {
         val old = java.net.URI(snapshot!!.chatUrl); val next = java.net.URI(normalized)
         fun port(uri: java.net.URI): Int = if (uri.port != -1) uri.port else if (uri.scheme == "https") 443 else 80
@@ -256,22 +262,18 @@ fun ProvidersPanel(
         selectionMutation++
         manualText = selected.joinToString("\n")
     }
-    LaunchedEffect(open, normalized, keyFingerprint, localHttp, normalizedServerPin, sessionKey, snapshot?.revision, retryCatalog) {
+    LaunchedEffect(open, api, normalized, keyFingerprint, localHttp, normalizedServerPin, sessionKey, snapshot?.revision, retryCatalog) {
         val sequence = ++catalogSequence
         discoveryLoading = false; discoveryDone = false; discoveryError = serverPinError.orEmpty()
         if (!open || !enabled || sessionKey == null || normalized.isEmpty() || newOriginNeedsKey ||
             normalizedServerPin == null || serverPinError != null
         ) return@LaunchedEffect
-        if (snapshot == null) {
-            if (!nameTouched) name = ProviderBaseUrl.suggestName(baseUrl)
-            if (!idTouched) {
-                val base = ProviderBaseUrl.suggestId(baseUrl)
-                val used = providers?.providers.orEmpty().map { it.id }.toSet()
-                var suggestion = base; var number = 2
-                while (suggestion in used) { suggestion = base.take(57) + "-" + number++ }
-                id = suggestion
-            }
+        if (snapshot == null && !nameTouched) name = ProviderBaseUrl.suggestName(baseUrl)
+        if (normalized.startsWith("http://") && !localHttp) {
+            discoveryError = "本机服务需在高级页开启本机 HTTP"
+            return@LaunchedEffect
         }
+        val requestedApi = api
         val requestedCanonicalBaseUrl = normalized
         val requestedKeyFingerprint = keyFingerprint
         val requestedLocalHttp = localHttp
@@ -282,6 +284,7 @@ fun ProvidersPanel(
         val requestedKey = key
         fun requestIsCurrent(): Boolean = ProviderCatalogSyncPolicy.requestIsCurrent(
             requestedSequence = sequence,
+            requestedApi = requestedApi, currentApi = api,
             currentSequence = catalogSequence,
             requestedCanonicalBaseUrl = requestedCanonicalBaseUrl,
             currentBaseUrl = baseUrl,
@@ -307,7 +310,7 @@ fun ProvidersPanel(
                 if (!requestIsCurrent()) throw CancellationException("Model directory draft changed")
                 val activeRequest = ProviderModelDiscoveryRequest(
                     requestedBaseForm, requestedKey, requestedProviderId, requestedRevision, requestedLocalHttp,
-                    serverPin = requestedServerPin,
+                    serverPin = requestedServerPin, api = requestedApi,
                 )
                 try { client.discoverModels(activeRequest) } finally { activeRequest.clearSecret() }
             }
@@ -318,7 +321,7 @@ fun ProvidersPanel(
                     currentBaseUrl = baseUrl,
                     returnedBaseUrl = catalog.baseUrl,
                     requestStillCurrent = true,
-                    alreadyAdopted = catalogBaseAdopted,
+                    alreadyAdopted = catalogBaseAdopted, api = requestedApi,
                 )?.let { adopted ->
                     catalogBaseAdopted = true
                     baseUrl = adopted
@@ -335,7 +338,7 @@ fun ProvidersPanel(
     fun submit() {
         if (busy || operationBusy || recoveryRequired || !listIsReady() || !latestEnabled || sessionKey == null) return
         val session = sessionKey; val sequence = ++operationSequence
-        val initial = snapshot; val inputKey = key; val inputName = name; val inputId = id
+        val initial = snapshot; val inputKey = key; val inputName = name; val inputId = id; val inputApi = api
         val inputUrl = baseUrl; val inputModels = selected; val editedModels = policy.editedModels(); val allow = localHttp; val inputPin = serverPin
         setBusy(true)
         try {
@@ -348,10 +351,10 @@ fun ProvidersPanel(
                     // Mutable one-shot drafts only exist in a worker block and are always cleared.
                     request {
                         if (initial == null) {
-                            val draft = ProviderCreateDraft(inputId, inputName, inputUrl, inputKey, inputModels, allow, inputPin)
+                            val draft = ProviderCreateDraft(inputId, inputName, inputUrl, inputKey, inputModels, allow, inputPin, inputApi)
                             try { draft.validate() } finally { draft.clearSecret() }
                         } else {
-                            val draft = ProviderEditDraft(initial, inputName, inputUrl, inputKey, editedModels, allow, inputPin)
+                            val draft = ProviderEditDraft(initial, inputName, inputUrl, inputKey, editedModels, allow, inputPin, inputApi, inputId)
                             try { draft.validate() } finally { draft.clearSecret() }
                         }
                     }
@@ -365,10 +368,10 @@ fun ProvidersPanel(
                         },
                     ) { client ->
                         if (initial == null) {
-                            val draft = ProviderCreateDraft(inputId, inputName, inputUrl, inputKey, inputModels, allow, inputPin)
+                            val draft = ProviderCreateDraft(inputId, inputName, inputUrl, inputKey, inputModels, allow, inputPin, inputApi)
                             try { client.create(draft) } finally { draft.clearSecret() }
                         } else {
-                            val draft = ProviderEditDraft(initial, inputName, inputUrl, inputKey, editedModels, allow, inputPin)
+                            val draft = ProviderEditDraft(initial, inputName, inputUrl, inputKey, editedModels, allow, inputPin, inputApi, inputId)
                             try { client.edit(draft) } finally { draft.clearSecret() }
                         }
                     }
@@ -415,9 +418,9 @@ fun ProvidersPanel(
                 try {
                     val edit = request { it.editable(provider.id) }
                     if (current(session, sequence)) {
-                        val shownBase = runCatching { ProviderBaseUrl.storedBaseFormValue(edit.chatUrl) }.getOrDefault(edit.chatUrl)
-                        snapshot = edit; id = edit.id; name = edit.name; baseUrl = shownBase; key = ""; serverPin = edit.serverPin
-                        nameTouched = true; idTouched = true; localHttp = edit.chatUrl.startsWith("http://")
+                        val shownBase = runCatching { ProviderBaseUrl.storedBaseFormValue(edit.chatUrl, edit.api) }.getOrDefault(edit.chatUrl)
+                        snapshot = edit; manualId = edit.id; api = edit.api; name = edit.name; baseUrl = shownBase; key = ""; serverPin = edit.serverPin
+                        nameTouched = true; localHttp = edit.chatUrl.startsWith("http://")
                         manual = false; editorTab = 0; showKey = false
                         policy = ProviderEditorPolicy(false, edit.modelIds, edit.noModels); selected = edit.modelIds
                         modelOptions = provider.models; manualText = selected.joinToString("\n"); message = ""
@@ -454,7 +457,7 @@ fun ProvidersPanel(
         onDismiss = { addSheet = false },
         onSelect = { template ->
             addSheet = false
-            newProvider(template.id, template.name, template.baseUrl)
+            newProvider(template)
         },
     )
     FullScreenDialog(visible = open, dismissEnabled = !busy, onDismissRequest = {
@@ -467,7 +470,7 @@ fun ProvidersPanel(
                 .semantics { testTagsAsResourceId = true },
         ) {
             Column(
-                Modifier.fillMaxSize()
+                Modifier.fillMaxSize().paperAtmosphere()
                     .windowInsetsPadding(
                         WindowInsets.safeDrawing.only(
                             WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
@@ -495,8 +498,8 @@ fun ProvidersPanel(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            if (snapshot == null) "新建 OpenAI 兼容连接" else "编辑提供商配置",
-                            style = MaterialTheme.typography.bodySmall,
+                            if (snapshot == null) "新建连接 · ${api.label}" else "编辑连接 · ${api.label}",
+                            style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -511,54 +514,32 @@ fun ProvidersPanel(
                 ) {
                     when (editorTab) {
                         0 -> {
-                            ProviderFormGroup(
-                                title = "连接信息",
-                                supporting = "平台会在此地址后追加 OpenAI Chat Completions 路径。",
-                            ) {
-                                OutlinedTextField(
-                                    value = name,
-                                    onValueChange = { name = it; nameTouched = true },
-                                    enabled = !busy,
-                                    singleLine = true,
-                                    label = { Text("提供商名称") },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("provider-name")
-                                        .semantics { testTagsAsResourceId = true },
-                                )
-                                OutlinedTextField(
-                                    value = baseUrl,
-                                    onValueChange = {
-                                        baseUrl = it
+                            ProviderIdentityFields(
+                                name = name, id = id, savedId = snapshot?.id,
+                                automatic = manualId == null, idError = idError, enabled = !busy,
+                                onName = { name = it; nameTouched = true },
+                                onId = { manualId = it },
+                            )
+                            ProviderFormGroup(title = "API 调用方式", icon = AppSymbol.ROUTE) {
+                                ProviderApiPicker(api, enabled = !busy) { next ->
+                                    if (next != api && !busy) {
+                                        ++catalogSequence
                                         catalogBaseAdopted = false
-                                    },
-                                    enabled = !busy,
-                                    singleLine = true,
-                                    label = { Text("API 地址") },
-                                    placeholder = { Text("https://api.example.com/v1") },
-                                    keyboardOptions = KeyboardOptions(
-                                        keyboardType = KeyboardType.Uri,
-                                        imeAction = ImeAction.Next,
-                                    ),
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                                when {
-                                    normalized.isNotEmpty() -> Text(
-                                        "实际地址：$normalized",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    baseUrl.isNotBlank() -> Text(
-                                        "请检查 HTTPS、端口和路径；地址不能包含密钥。",
-                                        color = MaterialTheme.colorScheme.error,
-                                        style = MaterialTheme.typography.bodySmall,
-                                    )
+                                        discoveryDone = false
+                                        discoveryLoading = false
+                                        discoveryError = ""
+                                        modelOptions = emptyList()
+                                        selected = policy.applyCatalog(emptyList())
+                                        manualText = selected.joinToString("\n")
+                                        // Strip a pasted method before switching protocols.
+                                        baseUrl = ProviderBaseUrl.switchApi(baseUrl, api, next)
+                                        api = next
+                                    }
                                 }
-                            }
-                            ProviderFormGroup(
-                                title = "访问凭据",
-                                supporting = "密钥保存在本机核心私有目录，列表和日志不显示明文；官方加密备份可按导出选项包含密钥。",
-                            ) {
+                                ProviderAddressField(baseUrl, normalized, api, !busy) {
+                                    baseUrl = it
+                                    catalogBaseAdopted = false
+                                }
                                 ProviderApiKeyField(
                                     value = key,
                                     onValueChange = { key = it },
@@ -566,6 +547,11 @@ fun ProvidersPanel(
                                     creating = snapshot == null,
                                     showKey = showKey,
                                     onShowKeyChange = { showKey = it },
+                                )
+                                Text(
+                                    "填写后自动读取模型目录。密钥保存在本机，可选入加密备份。",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                                 if (newOriginNeedsKey) {
                                     Text(
@@ -575,38 +561,8 @@ fun ProvidersPanel(
                                     )
                                 }
                             }
-                            ProviderFormGroup(
-                                title = "模型目录",
-                                supporting = if (discoveryLoading) "正在读取提供商返回的模型目录…"
-                                else if (discoveryError.isNotEmpty()) discoveryError
-                                else "当前草稿选择 ${selected.size} 个模型，保存后生效。",
-                            ) {
-                                Surface(
-                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    shape = MaterialTheme.shapes.large,
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    Row(
-                                        Modifier.fillMaxWidth().padding(UiSpacing.medium),
-                                        horizontalArrangement = Arrangement.spacedBy(UiSpacing.medium),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        AppIcon(AppSymbol.MODELS)
-                                        Column(Modifier.weight(1f)) {
-                                            Text(
-                                                "将启用 ${selected.size} 个模型",
-                                                style = MaterialTheme.typography.titleSmall,
-                                            )
-                                            Text(
-                                                if (modelOptions.isEmpty()) "等待目录或手动添加"
-                                                else "${modelOptions.size} 个目录模型可用",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                        }
-                                        TextButton(onClick = { editorTab = 1 }) { Text("选择模型") }
-                                    }
-                                }
+                            ProviderModelSummaryRow(selected.size, modelOptions.size, discoveryLoading, discoveryError) {
+                                editorTab = 1
                             }
                         }
                         1 -> {
@@ -689,19 +645,7 @@ fun ProvidersPanel(
                             }
                         }
                         2 -> {
-                            ProviderFormGroup(
-                                title = "连接行为",
-                                supporting = "这些设置仅用于当前提供商，保存后会参与真实推理。",
-                            ) {
-                                OutlinedTextField(
-                                    value = id,
-                                    onValueChange = { id = it; idTouched = true },
-                                    enabled = snapshot == null && !busy,
-                                    singleLine = true,
-                                    label = { Text("内部标识") },
-                                    supportingText = { Text("创建后不可修改，可与其他提供商区分。") },
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
+                            ProviderFormGroup(title = "连接选项", icon = AppSymbol.TUNE) {
                                 ProviderSwitchRow(
                                     checked = localHttp,
                                     onCheckedChange = { localHttp = it },
@@ -741,7 +685,7 @@ fun ProvidersPanel(
                                 }
                             }
                             ProviderFormGroup(
-                                title = "传输安全",
+                                title = "传输安全", icon = AppSymbol.KEY,
                                 supporting = "证书指纹用于固定自定义服务的 TLS 证书。",
                             ) {
                                 OutlinedTextField(
@@ -758,6 +702,7 @@ fun ProvidersPanel(
                                     },
                                     enabled = !busy,
                                     singleLine = true,
+                                    shape = MaterialTheme.shapes.medium, colors = providerFieldColors(),
                                     label = { Text("服务器证书 SHA-256 指纹") },
                                     isError = serverPinError != null,
                                     supportingText = { Text(serverPinError ?: "可选 · 64 位小写十六进制；留空使用系统 TLS 证书校验。") },
@@ -794,7 +739,7 @@ fun ProvidersPanel(
                         when {
                             busy -> "正在处理…"
                             recoveryRequired -> "等待核对保存结果"
-                            snapshot == null -> "保存后可测试；未保存内容不会发送到上游"
+                            snapshot == null -> "保存连接后可测试所选模型"
                             else -> "连通测试只使用已保存的配置和模型"
                         },
                         style = MaterialTheme.typography.labelSmall,
@@ -818,6 +763,8 @@ fun ProvidersPanel(
                         Button(
                             enabled = enabled && !operationBusy && !busy && listReady &&
                                 !recoveryRequired && normalized.isNotEmpty() &&
+                                idError == null && name.isNotBlank() && serverPinError == null &&
+                                (localHttp || !normalized.startsWith("http://")) &&
                                 !newOriginNeedsKey && !discoveryLoading &&
                                 (snapshot != null || key.isNotBlank()) &&
                                 (selected.isNotEmpty() || selectedModelEdit?.isEmpty() == true ||
@@ -880,6 +827,8 @@ private fun ProviderApiKeyField(
             onValueChange = onValueChange,
             enabled = enabled,
             singleLine = true,
+            shape = MaterialTheme.shapes.medium,
+            colors = providerFieldColors(),
             label = { Text(if (creating) "API 密钥" else "新密钥（留空保留现有密钥）") },
             visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
             trailingIcon = {

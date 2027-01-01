@@ -193,6 +193,17 @@ class ProviderManagementClientTest {
         assertEquals(JsonPrimitive(ProviderApiFixture.API_KEY), draft.requestBody()["key"])
     }
 
+    @Test fun listsEverySingleProtocolAndKeepsMixedConnectionsInBrowser() {
+        for (apiType in ProviderApi.entries) {
+            val row = JsonObject((api.providerRow() - "chat") + mapOf(
+                apiType.wire to JsonPrimitive("https://relay.example"), "baseAPI" to JsonPrimitive(apiType.wire)))
+            api.listOverride = JsonObject(mapOf("providers" to JsonArray(listOf(row)))).toString()
+            val listed = api.client().list().providers.single()
+            assertEquals(apiType, listed.api)
+            assertTrue(listed.editable)
+        }
+    }
+
     @Test fun builtinPresetOrAccountIsNotAdvertisedEditableAnd422IsFixedUnsupported() {
         for ((field, value) in listOf("preset" to JsonPrimitive("openai"), "account" to JsonObject(mapOf("token" to JsonPrimitive(ProviderApiFixture.API_KEY))),
             "responses" to JsonPrimitive("https://api.example/v1/responses"))) {

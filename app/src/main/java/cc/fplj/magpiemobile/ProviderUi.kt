@@ -1,6 +1,12 @@
 package cc.fplj.magpiemobile
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import cc.fplj.magpiemobile.core.ProviderApi
+import cc.fplj.magpiemobile.theme.UiMotion
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -15,7 +21,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Checkbox
@@ -55,8 +60,7 @@ internal fun ProviderRow(
         onClick = onClick,
         enabled = enabled,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = MaterialTheme.shapes.medium,
-        border = BorderStroke(UiSpacing.hairline, MaterialTheme.colorScheme.outlineVariant),
+        shape = MaterialTheme.shapes.large,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("provider-row:${provider.id}")
@@ -78,7 +82,7 @@ internal fun ProviderRow(
                     Text(provider.name, style = MaterialTheme.typography.titleMedium,
                         maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(
-                        if (provider.editable) provider.id else "${provider.id} · 浏览器配置",
+                        if (provider.editable) listOfNotNull(provider.id, provider.api?.label).joinToString(" · ") else "${provider.id} · 浏览器配置",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -128,7 +132,7 @@ internal fun ProviderRow(
 internal fun ProviderAvatar(name: String, size: Dp = 40.dp) {
     Surface(
         modifier = Modifier.size(size),
-        shape = MaterialTheme.shapes.large,
+        shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
     ) {
@@ -150,14 +154,14 @@ internal enum class ProviderTagTone { Success, Info, Warning, Neutral }
 @Composable
 internal fun ProviderTag(text: String, tone: ProviderTagTone = ProviderTagTone.Neutral) {
     val color = when (tone) {
-        ProviderTagTone.Success -> MaterialTheme.colorScheme.primaryContainer
+        ProviderTagTone.Success -> MaterialTheme.colorScheme.tertiary
         ProviderTagTone.Info -> MaterialTheme.colorScheme.surfaceContainerHigh
         ProviderTagTone.Warning -> MaterialTheme.colorScheme.errorContainer
         ProviderTagTone.Neutral -> MaterialTheme.colorScheme.surfaceContainerHighest
     }
     val content = when (tone) {
         ProviderTagTone.Warning -> MaterialTheme.colorScheme.onErrorContainer
-        ProviderTagTone.Success -> MaterialTheme.colorScheme.onPrimaryContainer
+        ProviderTagTone.Success -> MaterialTheme.colorScheme.onTertiary
         else -> MaterialTheme.colorScheme.onSurface
     }
     Surface(shape = MaterialTheme.shapes.small, color = color, contentColor = content) {
@@ -174,6 +178,7 @@ internal data class ProviderAddTemplate(
     val name: String,
     val baseUrl: String,
     val description: String,
+    val api: ProviderApi = ProviderApi.CHAT,
 )
 
 internal val providerAddTemplates = listOf(
@@ -197,9 +202,23 @@ internal val providerAddTemplates = listOf(
     ),
     ProviderAddTemplate(
         id = "custom",
-        name = "自定义 OpenAI 兼容",
+        name = "自定义连接",
         baseUrl = "",
-        description = "填写自己的 API 地址与密钥",
+        description = "Chat、Responses、Gemini 或 Anthropic",
+    ),
+    ProviderAddTemplate(
+        id = "google-gemini",
+        name = "Google Gemini",
+        baseUrl = "https://generativelanguage.googleapis.com/v1beta",
+        description = "Google AI Studio 密钥",
+        api = ProviderApi.GEMINI,
+    ),
+    ProviderAddTemplate(
+        id = "anthropic",
+        name = "Anthropic",
+        baseUrl = "https://api.anthropic.com",
+        description = "Claude Messages API",
+        api = ProviderApi.ANTHROPIC,
     ),
 )
 
@@ -212,6 +231,7 @@ internal fun ProviderAddSheet(
 ) {
     if (!visible) return
     ModalBottomSheet(
+        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surface,
     ) {
@@ -224,15 +244,14 @@ internal fun ProviderAddSheet(
         ) {
             Text("添加提供商", style = MaterialTheme.typography.headlineSmall)
             Text(
-                "先选择连接类型，下一步再填写凭据并选择模型。",
+                "选择模板后，仍可更改名称、地址和调用方式。",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = UiSpacing.small),
             )
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
-                shape = MaterialTheme.shapes.medium,
-                border = BorderStroke(UiSpacing.hairline, MaterialTheme.colorScheme.outlineVariant),
+                shape = MaterialTheme.shapes.large,
             ) {
                 Column {
                     providerAddTemplates.forEachIndexed { index, template ->
@@ -278,35 +297,26 @@ internal fun ProviderEditorTabs(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val labels = listOf("配置", "模型", "高级")
+    val colors = MaterialTheme.colorScheme
     Row(
-        modifier = modifier.fillMaxWidth().selectableGroup(),
+        modifier.clip(MaterialTheme.shapes.large).background(colors.surfaceContainerHigh)
+            .padding(UiSpacing.tiny).fillMaxWidth().selectableGroup(),
     ) {
-        labels.forEachIndexed { index, label ->
+        listOf("配置", "模型", "高级").forEachIndexed { index, label ->
             val active = index == selected
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = UiSpacing.touch)
-                    .selectable(
-                        selected = active,
-                        role = Role.Tab,
-                        onClick = { onSelect(index) },
-                    ),
-                horizontalAlignment = Alignment.CenterHorizontally,
+            val background by animateColorAsState(
+                if (active) colors.surfaceContainerLowest else colors.surfaceContainerHigh,
+                animationSpec = tween(UiMotion.fast), label = "provider-tab",
+            )
+            Surface(
+                selected = active, onClick = { onSelect(index) },
+                modifier = Modifier.weight(1f).semantics { role = Role.Tab },
+                shape = MaterialTheme.shapes.medium, color = background,
+                contentColor = if (active) colors.primary else colors.onSurfaceVariant,
             ) {
-                Text(
-                    label,
-                    modifier = Modifier.padding(vertical = UiSpacing.inset),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (active) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                HorizontalDivider(
-                    thickness = UiSpacing.hairline * 2,
-                    color = if (active) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.outlineVariant,
-                )
+                Box(Modifier.heightIn(min = UiSpacing.touch), contentAlignment = Alignment.Center) {
+                    Text(label, style = MaterialTheme.typography.labelLarge)
+                }
             }
         }
     }
@@ -316,21 +326,26 @@ internal fun ProviderEditorTabs(
 internal fun ProviderFormGroup(
     title: String? = null,
     supporting: String? = null,
+    icon: AppSymbol? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = MaterialTheme.shapes.medium,
-        border = BorderStroke(UiSpacing.hairline, MaterialTheme.colorScheme.outlineVariant),
+        shape = MaterialTheme.shapes.large,
     ) {
         Column(
             Modifier.padding(UiSpacing.medium),
-            verticalArrangement = Arrangement.spacedBy(UiSpacing.medium),
+            verticalArrangement = Arrangement.spacedBy(UiSpacing.inset),
         ) {
             title?.let {
                 Column(verticalArrangement = Arrangement.spacedBy(UiSpacing.tiny)) {
-                    Text(it, style = MaterialTheme.typography.titleMedium)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(UiSpacing.small)) {
+                        if (icon != null) androidx.compose.runtime.CompositionLocalProvider(
+                            androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.primary,
+                        ) { AppIcon(icon, Modifier.size(20.dp)) }
+                        Text(it, style = MaterialTheme.typography.titleMedium)
+                    }
                     supporting?.let { hint ->
                         Text(
                             hint,
@@ -419,7 +434,7 @@ internal fun ProviderModelChoiceRow(
         ) {
             Surface(
                 modifier = Modifier.size(40.dp),
-                shape = MaterialTheme.shapes.medium,
+                shape = MaterialTheme.shapes.large,
                 color = MaterialTheme.colorScheme.surfaceContainerHighest,
             ) {
                 Box(contentAlignment = Alignment.Center) {

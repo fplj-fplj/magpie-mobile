@@ -38,7 +38,7 @@ var (
 	ErrMobileProviderRevision = errors.New("provider revision conflict")
 	ErrMobileProviderExists = errors.New("provider already exists")
 	ErrMobileProviderMissing = errors.New("provider not found")
-	ErrMobileProviderUnsupported = errors.New("provider is not a supported custom API-key chat provider")
+	ErrMobileProviderUnsupported = errors.New("provider is not a supported custom API-key provider")
 	ErrMobileProviderLocked = errors.New("provider lock unavailable")
 	ErrMobileProviderWriteUnknown = errors.New("provider write outcome unknown")
 	mobileProviderMu sync.Mutex
@@ -59,11 +59,14 @@ type MobileProviderKey struct {
 	Optional bool `json:"optional"`
 }
 
+// "chat" remains the base URL field on the mobile wire for older clients.
+// The canonical file only has the actual protocol's URL.
 type MobileProviderSnapshot struct {
 	ID string `json:"id"`
 	Revision string `json:"revision"`
 	Name string `json:"name"`
 	Chat string `json:"chat"`
+	BaseAPI string `json:"baseAPI,omitempty"`
 	Models []string `json:"models"`
 	NoModels bool `json:"noModels"`
 	Key MobileProviderKey `json:"key"`
@@ -75,6 +78,7 @@ type MobileProviderCreate struct {
 	ID string `json:"id"`
 	Name string `json:"name"`
 	Chat string `json:"chat"`
+	BaseAPI string `json:"baseAPI,omitempty"`
 	Key string `json:"key"`
 	Models []string `json:"models"`
 	NoModels bool `json:"noModels"`
@@ -82,6 +86,8 @@ type MobileProviderCreate struct {
 }
 
 type MobileProviderEdit struct {
+	NewID *string `json:"newID,omitempty"`
+	BaseAPI *string `json:"baseAPI,omitempty"`
 	ID string `json:"id"`
 	Revision string `json:"revision"`
 	Name *string `json:"name,omitempty"`
@@ -197,10 +203,35 @@ func mobileModels(models []string) ([]string, error) {
 	return out, nil
 }
 
+// Never collapse a multi-protocol or externally managed configuration.
+func mobileAPI(p Provider) string {
+	api := ""
+	for _, pr := range []Protocol{Chat, Responses, Anthropic, Gemini} {
+		if p.baseOf(string(pr)) == "" { continue }
+		if api != "" { return "" }
+		api = string(pr)
+	}
+	if p.BaseAPI != "" && p.BaseAPI != api { return "" }
+	return api
+}
+
 func mobileSupported(p Provider) bool {
-	_, err := mobileChat(p.Chat)
+	_, err := mobileChat(p.baseOf(mobileAPI(p)))
 	return err == nil && p.Key != "" && p.Preset == "" && p.Vertex == nil && p.Account == nil && !p.IsPlugin() && !subscriptionID(p.ID) &&
-		p.Responses == "" && p.Anthropic == "" && p.Gemini == "" && p.Decide == "" && (p.BaseAPI == "" || p.BaseAPI == "chat") && !p.InsecureTLS
+		p.Decide == "" && p.Decisions == "" && !p.InsecureTLS
+}
+
+func mobileSetBase(p *Provider, api, base string) error {
+	p.Chat, p.Responses, p.Anthropic, p.Gemini = "", "", "", ""
+	switch Protocol(api) {
+	case Chat: p.Chat = openAIBase(base)
+	case Responses: p.Responses = openAIBase(base)
+	case Anthropic: p.Anthropic = anthropicBase(base)
+	case Gemini: p.Gemini = GeminiAsked(base)
+	default: return ErrMobileProviderInvalid
+	}
+	p.BaseAPI = api
+	return nil
 }
 
 func mobileTransaction(fn func() error) error {
@@ -254,7 +285,11 @@ func mobileSnapshot(p Provider, raw []byte) (MobileProviderSnapshot, error) {
 	if p.Key != "" {
 		masked = "••••••••" // not even a short key can be returned in full
 	}
-	return MobileProviderSnapshot{p.ID, hex.EncodeToString(h.Sum(nil)), p.Name, p.Chat, append([]string{}, p.Models...), p.NoModels, MobileProviderKey{p.Key != "", masked, false}, p.ServerPin}, nil
+	api := mobileAPI(p)
+	return MobileProviderSnapshot{
+		ID: p.ID, Revision: hex.EncodeToString(h.Sum(nil)), Name: p.Name, Chat: p.baseOf(api), BaseAPI: api,
+		Models: append([]string{}, p.Models...), NoModels: p.NoModels, Key: MobileProviderKey{p.Key != "", masked, false}, ServerPin: p.ServerPin,
+	}, nil
 }
 
 func MobileEditableProvider(id string) (out MobileProviderSnapshot, err error) {
@@ -282,7 +317,9 @@ func MobileCreateProvider(in MobileProviderCreate) (out MobileProviderSnapshot, 
 	key, e := mobileKey(in.Key); if e != nil { return out, e }
 	models, e := mobileModels(in.Models); if e != nil || in.NoModels != (len(models) == 0) { return out, ErrMobileProviderInvalid }
 	pin, e := mobileServerPin(in.ServerPin); if e != nil { return out, e }
-	p := Provider{ID: in.ID, Name: name, Chat: chat, Key: key, Models: models, NoModels: in.NoModels, BaseAPI: "chat", ServerPin: pin}
+	p := Provider{ID: in.ID, Name: name, Key: key, Models: models, NoModels: in.NoModels, ServerPin: pin}
+	if in.BaseAPI == "" { in.BaseAPI = "chat" }
+	if e = mobileSetBase(&p, in.BaseAPI, chat); e != nil { return out, e }
 	err = mobileTransaction(func() error {
 		raw, f, e := mobileCanonical(); if e != nil { return e }
 		if slices.ContainsFunc(f.Providers, func(q Provider) bool { return q.ID == p.ID }) { return ErrMobileProviderExists }
@@ -311,7 +348,18 @@ func MobileEditProvider(in MobileProviderEdit) (out MobileProviderSnapshot, err 
 		if !hmac.Equal([]byte(in.Revision), []byte(before.Revision)) { return ErrMobileProviderRevision }
 		var fields []edit.KV
 		if in.Name != nil { p.Name, e = mobileText(*in.Name, 120); if e != nil { return e }; fields = append(fields, edit.KV{Path: "name", Value: p.Name}) }
-		if in.Chat != nil { p.Chat, e = mobileChat(*in.Chat); if e != nil { return e }; fields = append(fields, edit.KV{Path: "chat", Value: p.Chat}) }
+		var drop []string
+		if in.Chat != nil || in.BaseAPI != nil {
+			api, base := before.BaseAPI, before.Chat
+			if in.BaseAPI != nil { api = *in.BaseAPI }
+			if in.Chat != nil {
+				base, e = mobileChat(*in.Chat)
+				if e != nil { return e }
+			}
+			if e = mobileSetBase(&p, api, base); e != nil { return e }
+			if api != before.BaseAPI { drop = append(drop, before.BaseAPI) }
+			fields = append(fields, edit.KV{Path: api, Value: p.baseOf(api)}, edit.KV{Path: "baseAPI", Value: api})
+		}
 		if in.ServerPin != nil { pin, e := mobileServerPin(*in.ServerPin); if e != nil { return e }; p.ServerPin = pin; fields = append(fields, edit.KV{Path: "serverPin", Value: pin}) }
 		if in.Key != nil && strings.TrimSpace(*in.Key) != "" { p.Key, e = mobileKey(*in.Key); if e != nil { return e }; fields = append(fields, edit.KV{Path: "key", Value: p.Key}) }
 		if in.Models != nil {
@@ -320,13 +368,55 @@ func MobileEditProvider(in MobileProviderEdit) (out MobileProviderSnapshot, err 
 			if in.NoModels != nil && *in.NoModels != p.NoModels { return ErrMobileProviderInvalid }
 			fields = append(fields, edit.KV{Path: "models", Value: p.Models}, edit.KV{Path: "noModels", Value: p.NoModels})
 		}
-		updated, e := mobilePatchProvider(raw, i, fields, nil); if e != nil { return e }
+		updated, e := mobilePatchProvider(raw, i, fields, drop); if e != nil { return e }
+		if in.NewID != nil && *in.NewID != in.ID {
+			updated, e = mobileRename(updated, i, in.ID, *in.NewID)
+			if e != nil { return e }
+			p.ID = *in.NewID
+		}
 		preview, e := mobileSnapshot(p, updated); if e != nil { return e }
 		if e := mobileWrite(updated); e != nil { return e }
 		out = preview
 		return nil
 	})
+	if err == nil && out.ID != in.ID {
+		// Run hooks only after commit and outside the provider lock.
+		moveProviderCatalog(in.ID, out.ID)
+		if finishProviderRename(in.ID, out.ID) != nil { err = ErrMobileProviderWriteUnknown }
+	}
 	return
+}
+
+// Apply the core's rename to a private copy of the edited document. Only
+// changed rows/sections are patched, preserving unrelated JSONC and secrets.
+func mobileRename(raw []byte, i int, from, to string) ([]byte, error) {
+	if !mobilepolicy.FullAdmin { return nil, ErrMobileProviderUnsupported }
+	if !mobileCreateID.MatchString(to) || Slug(to) != to || to == "magpie" || to == "group" || to == autoID || subscriptionID(to) {
+		return nil, ErrMobileProviderInvalid
+	}
+	_, plain, _ := mobileRaw(raw)
+	var before, next file
+	if json.Unmarshal(plain, &before) != nil || json.Unmarshal(plain, &next) != nil { return nil, ErrUnreadable }
+	for j, p := range before.Providers {
+		if p.ID == to || (j != i && slices.Contains(p.Was, to)) { return nil, ErrMobileProviderExists }
+	}
+	renameProviderInFile(&next, i, from, to, false)
+	for j, p := range next.Providers {
+		set, del, err := mobileKnownDiff(before.Providers[j], p)
+		if err != nil { return nil, err }
+		raw, err = mobilePatchProvider(raw, j, set, del)
+		if err != nil { return nil, err }
+	}
+	var fields []edit.KV
+	for _, section := range []struct{ path string; old, value any }{
+		{"groups", before.Groups, next.Groups}, {"order", before.Order, next.Order},
+		{"autoGroupSkip", before.AutoGroupSkip, next.AutoGroupSkip}, {"deleted", before.Deleted, next.Deleted},
+	} {
+		if !reflect.DeepEqual(section.old, section.value) {
+			fields = append(fields, edit.KV{Path: section.path, Value: section.value})
+		}
+	}
+	return edit.PatchJSON(raw, fields, nil)
 }
 
 func mobileRaw(raw []byte) ([]byte, []byte, bool) {

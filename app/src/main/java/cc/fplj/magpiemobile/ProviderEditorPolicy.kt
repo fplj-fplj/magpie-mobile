@@ -1,5 +1,37 @@
 package cc.fplj.magpiemobile
 
+import cc.fplj.magpiemobile.core.ProviderApi
+import cc.fplj.magpiemobile.core.ProviderBaseUrl
+
+internal object ProviderIdentity {
+    // These names already identify gateway routes or built-in accounts.
+    private val reserved = setOf("auto", "group", "magpie", "antigravity", "claude", "codex", "copilot",
+        "cursor", "devin", "factory", "gemini", "grok", "kiro", "qoder", "workbuddy", "zcode", "zed")
+    private val legal = Regex("[a-z0-9]+(-[a-z0-9]+)*")
+    private val separator = Regex("[^a-z0-9]+")
+    private val romanizer by lazy {
+        runCatching { android.icu.text.Transliterator.getInstance("Han-Latin; Latin-ASCII") }.getOrNull()
+    }
+
+    fun suggest(name: String, url: String, used: Set<String>): String {
+        val latin = if (name.any { it.code > 127 }) romanizer?.transliterate(name.take(120)) ?: name else name
+        val stem = latin.lowercase().replace(separator, "-").trim('-')
+            .ifBlank { ProviderBaseUrl.suggestId(url) }.ifBlank { "custom" }
+            .take(30).trimEnd('-')
+        var candidate = stem
+        var count = 2
+        while (candidate in used || candidate in reserved) candidate = "$stem-${count++}"
+        return candidate
+    }
+
+    fun error(id: String, current: String?, used: Set<String>): String? = when {
+        id == current -> null
+        id.length > 64 || !legal.matches(id) -> "请用小写字母和数字，单词间可用短横线，最多 64 位"
+        id in used || id in reserved -> "标识已占用，请换一个或跟随名称"
+        else -> null
+    }
+}
+
 /** Pure selection policy: discovery is metadata, not permission to rewrite saved picks. */
 class ProviderEditorPolicy(
     private val creating: Boolean,
@@ -83,15 +115,17 @@ internal object ProviderCatalogSyncPolicy {
         currentRevision: String?,
         editorOpen: Boolean,
         sessionCurrent: Boolean,
+        requestedApi: ProviderApi = ProviderApi.CHAT,
+        currentApi: ProviderApi = ProviderApi.CHAT,
     ): Boolean {
-        if (!editorOpen || !sessionCurrent || requestedSequence != currentSequence ||
+        if (!editorOpen || !sessionCurrent || requestedSequence != currentSequence || requestedApi != currentApi ||
             requestedKeyFingerprint != currentKeyFingerprint ||
             requestedLocalHttp != currentLocalHttp ||
             requestedServerPin != normalizedServerPin(currentServerPin) ||
             requestedProviderId != currentProviderId ||
             requestedRevision != currentRevision
         ) return false
-        val current = normalizeCatalogBase(currentBaseUrl) ?: return false
+        val current = normalizeCatalogBase(currentBaseUrl, currentApi) ?: return false
         if (requestedServerPin.isNotEmpty() && current.startsWith("http://")) return false
         return requestedCanonicalBaseUrl == current
     }
@@ -108,8 +142,9 @@ internal object ProviderCatalogSyncPolicy {
         returnedBaseUrl: String,
         requestStillCurrent: Boolean,
         alreadyAdopted: Boolean,
+        api: ProviderApi = ProviderApi.CHAT,
     ): String? {
-        if (!requestStillCurrent || alreadyAdopted) return null
+        if (!api.openAI || !requestStillCurrent || alreadyAdopted) return null
         val current = normalizeCatalogBase(currentBaseUrl) ?: return null
         if (requestedCanonicalBaseUrl != current) return null
 
@@ -132,15 +167,15 @@ internal object ProviderCatalogSyncPolicy {
         if (returnedPath != alternatePath) return null
 
         val formValue = if (returnedPath.isEmpty()) {
-            returned + "/chat/completions"
+            returned + api.endpoint
         } else {
             returned
         }
         return formValue.takeIf { normalizeCatalogBase(it) != null }
     }
 
-    private fun normalizeCatalogBase(value: String): String? =
-        runCatching { cc.fplj.magpiemobile.core.ProviderBaseUrl.normalize(value) }.getOrNull()
+    private fun normalizeCatalogBase(value: String, api: ProviderApi = ProviderApi.CHAT): String? =
+        runCatching { ProviderBaseUrl.normalize(value, api) }.getOrNull()
 
     private fun catalogPort(uri: java.net.URI): Int = when {
         uri.port != -1 -> uri.port

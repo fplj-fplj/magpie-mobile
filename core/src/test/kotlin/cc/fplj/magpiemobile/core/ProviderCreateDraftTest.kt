@@ -18,6 +18,33 @@ class ProviderCreateDraftTest {
         ProviderEditSnapshot(id, revision, "Custom API", "https://api.example/v1/chat/completions", models, noModels,
             ProviderKeyMetadata(true, false, true))
 
+    @Test fun protocolBaseAndRenameAreConsistentAcrossDiscoveryAndWrites() {
+        for ((api, path, base) in listOf(
+            Triple(ProviderApi.RESPONSES, "/v1/responses", "/v1"),
+            Triple(ProviderApi.GEMINI, "/v1beta/models/sample:streamGenerateContent", "/v1beta"),
+            Triple(ProviderApi.ANTHROPIC, "/proxy/v1/messages", "/proxy"),
+        )) {
+            val url = "https://relay.example$path"
+            val expected = "https://relay.example$base"
+            val create = ProviderCreateDraft("relay", "Relay", url, secret, listOf("demo"), api = api)
+            val discovery = ProviderModelDiscoveryRequest(url, api = api)
+            val edit = ProviderEditDraft(snapshot(), chatUrl = url, api = api, newId = "relay")
+            assertEquals(expected, create.chatUrl)
+            assertEquals(expected, discovery.baseUrl)
+            assertEquals(JsonPrimitive(expected), edit.requestBody()["chat"])
+            assertEquals(JsonPrimitive("relay"), edit.requestBody()["newID"])
+            assertEquals(JsonPrimitive(snapshot().id), edit.requestBody()["id"])
+            assertFalse("key" in edit.requestBody())
+            for (body in listOf(create.requestBody(), discovery.requestBody(), edit.requestBody())) {
+                assertEquals(JsonPrimitive(api.wire), body["baseAPI"])
+            }
+        }
+        assertEquals("https://relay.example/v1beta", ProviderBaseUrl.normalize("relay.example", ProviderApi.GEMINI))
+        assertEquals("https://relay.example", ProviderBaseUrl.normalize("relay.example/v1", ProviderApi.ANTHROPIC))
+        assertEquals("https://relay.example/responses", ProviderBaseUrl.switchApi(
+            "relay.example/chat/completions", ProviderApi.CHAT, ProviderApi.RESPONSES))
+    }
+
     @Test fun pastedFullChatEndpointIsStoredAsBaseSoCoreAppendsPathOnlyOnce() {
         // Regression: saving ".../v1/chat/completions" made the gateway append the path
         // again, so the upstream answered 404. Only the base may be persisted.

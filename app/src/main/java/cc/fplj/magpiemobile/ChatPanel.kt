@@ -286,9 +286,9 @@ fun ChatPanel(
 
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.large,
+                shape = MaterialTheme.shapes.extraLarge,
                 color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                border = BorderStroke(UiSpacing.hairline, MaterialTheme.colorScheme.outlineVariant),
+                shadowElevation = 2.dp,
             ) {
                 Row(
                     modifier = Modifier.padding(UiSpacing.small),
@@ -704,7 +704,10 @@ private fun UserBubble(text: String, footer: String, onReuse: (() -> Unit)? = nu
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
         Surface(
             modifier = Modifier.widthIn(max = UiSpacing.proseWidth).fillMaxWidth(0.88f),
-            shape = MaterialTheme.shapes.medium,
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(
+                topStart = UiSpacing.card, topEnd = UiSpacing.small,
+                bottomStart = UiSpacing.card, bottomEnd = UiSpacing.card,
+            ),
             color = MaterialTheme.colorScheme.secondaryContainer,
             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
         ) {

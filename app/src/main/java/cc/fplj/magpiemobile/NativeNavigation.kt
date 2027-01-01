@@ -216,7 +216,7 @@ fun Dashboard(
                     ) {
                         if (section != null) AppIconButton(enabled = !providerBusy, onClick = { back() }) {
                             AppIcon(AppSymbol.BACK, description = "返回${pageTitle(shell.page)}")
-                        } else AppIcon(AppSymbol.GATEWAY)
+                        } else AppIcon(shell.page.symbol(), selected = true)
                         Column(Modifier.weight(1f)) {
                             Text(
                                 section?.title ?: "Magpie Mobile",
@@ -232,12 +232,29 @@ fun Dashboard(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        Text(
-                            if (stopping) "停止中" else if (clientReady) "已连接" else gatewayLabel(gateway.phase),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (gateway.phase == GatewayEngineController.Phase.FAILED) MaterialTheme.colorScheme.error
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        val statusColors = MaterialTheme.colorScheme
+                        val statusInk = when {
+                            gateway.phase == GatewayEngineController.Phase.FAILED -> statusColors.error
+                            clientReady && !stopping -> statusColors.tertiary
+                            else -> statusColors.onSurfaceVariant
+                        }
+                        Surface(
+                            shape = MaterialTheme.shapes.large,
+                            color = statusInk.copy(alpha = 0.10f),
+                        ) {
+                            Row(
+                                Modifier.padding(horizontal = UiSpacing.inset, vertical = UiSpacing.tiny),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(UiSpacing.small),
+                            ) {
+                                Surface(Modifier.size(UiSpacing.small), shape = MaterialTheme.shapes.small, color = statusInk) {}
+                                Text(
+                                    if (stopping) "停止中" else if (clientReady) "已连接" else gatewayLabel(gateway.phase),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (statusInk == statusColors.tertiary) statusColors.onSurface else statusInk,
+                                )
+                            }
+                        }
                         if (chatPage) {
                             AppIconButton(onClick = { chatSettings = true }) {
                                 AppIcon(AppSymbol.TUNE, description = "模型与对话配置")
@@ -253,7 +270,6 @@ fun Dashboard(
                         Modifier.padding(horizontal = UiSpacing.medium, vertical = UiSpacing.tiny),
                         style = MaterialTheme.typography.bodySmall,
                     )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
             }
         },
@@ -483,12 +499,7 @@ internal fun AppNavigationBar(current: AppPage, enabled: Boolean, onSelect: (App
                 targetValue = if (selected) 1.08f else 1f,
                 animationSpec = tween(UiMotion.release, easing = UiMotion.easing), label = "tab-icon",
             )
-            val symbol = when (page) {
-                AppPage.GATEWAY -> AppSymbol.GATEWAY
-                AppPage.PROVIDERS -> AppSymbol.PROVIDERS
-                AppPage.CHAT -> AppSymbol.CHAT
-                AppPage.MORE -> AppSymbol.MORE
-            }
+            val symbol = page.symbol()
             NavigationBarItem(
                 selected = selected,
                 enabled = enabled,
@@ -508,13 +519,20 @@ internal fun AppNavigationBar(current: AppPage, enabled: Boolean, onSelect: (App
                 },
                 label = { Text(pageTitle(page)) },
                 colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = colors.onPrimaryContainer,
+                    selectedIconColor = colors.onPrimary,
                     selectedTextColor = colors.primary,
-                    indicatorColor = colors.primaryContainer,
+                    indicatorColor = colors.primary,
                 ),
             )
         }
     }
+}
+
+private fun AppPage.symbol() = when (this) {
+    AppPage.GATEWAY -> AppSymbol.GATEWAY
+    AppPage.PROVIDERS -> AppSymbol.PROVIDERS
+    AppPage.CHAT -> AppSymbol.CHAT
+    AppPage.MORE -> AppSymbol.MORE
 }
 
 private fun pageTitle(page: AppPage): String = when (page) {

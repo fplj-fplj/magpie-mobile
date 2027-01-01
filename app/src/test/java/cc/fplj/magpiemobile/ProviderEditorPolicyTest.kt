@@ -9,6 +9,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProviderEditorPolicyTest {
+    @Test fun identityAvoidsReservedAndDuplicateNames() {
+        assertEquals("north-star-3", ProviderIdentity.suggest("North Star", "", setOf("north-star", "north-star-2")))
+        assertEquals("gemini-2", ProviderIdentity.suggest("Gemini", "", emptySet()))
+        assertEquals("example", ProviderIdentity.suggest("", "api.example.com", emptySet()))
+        assertNull(ProviderIdentity.error("saved_old", "saved_old", emptySet()))
+        assertTrue(ProviderIdentity.error("duplicate", "saved", setOf("duplicate")) != null)
+    }
+
     @Test fun newCatalogDefaultsToAllWithoutManualIds() {
         val p = ProviderEditorPolicy(true)
         assertEquals(listOf("a", "b"), p.applyCatalog(listOf("a", "b", "a")))

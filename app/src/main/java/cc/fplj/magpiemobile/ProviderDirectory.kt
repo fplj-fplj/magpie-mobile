@@ -32,7 +32,8 @@ internal class ProviderListing(val provider: ProviderSummary) {
     }
 
     fun match(term: String): ProviderMatch? {
-        if (term.isBlank() || provider.name.contains(term, true) || provider.id.contains(term, true)) {
+        if (term.isBlank() || provider.name.contains(term, true) || provider.id.contains(term, true) ||
+            provider.api?.label?.contains(term, true) == true) {
             return ProviderMatch(this)
         }
         val model = provider.models.firstOrNull { it.id.contains(term, true) || it.name.contains(term, true) }
@@ -110,7 +111,7 @@ internal fun ProviderDirectory(
         if (listReady && providers.isEmpty()) {
             ProviderFormGroup(
                 title = "还没有提供商",
-                supporting = "选择 OpenAI、DeepSeek、OpenRouter，或添加自定义兼容连接。",
+                supporting = "选择官方模板或自定义连接，添加后即可选择聊天模型。",
             ) {
                 Button(
                     enabled = allowEdit, onClick = onAdd,

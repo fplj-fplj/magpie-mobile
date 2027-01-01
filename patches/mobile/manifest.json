@@ -10,6 +10,17 @@
   ],
   "patches": [
     {
+      "path": "internal/provider/rename.go",
+      "sha256": "a850f4010279e49b5df6672d2e3d9f184d88e6e91809828ac06dda92e9e67631",
+      "resultSha256": "c69f6d6978cf273b9d72e38fe48e72d35f97b7eab17c42fa924433532881e987",
+      "replacements": [
+        {
+          "old": "\t// an id another provider once had is this one's now; the calls\n\t// recorded under it until now stay that one's\n\tgiveID(f.Providers, i, to, time.Now())\n\tp := &f.Providers[i]\n\tp.Was = slices.DeleteFunc(p.Was, func(w string) bool { return w == to })\n\tp.ID = to\n\t// the subscription's id is the subscription's: an old ref to it isn't\n\t// taken for this one\n\tif !sub && !slices.Contains(p.Was, from) {\n\t\tp.Was = append(p.Was, from)\n\t}\n\tmapModelRefs(&f, func(m string) string { return renamedRef(m, from, to) }, false)\n\tfor j, id := range f.Order {\n\t\tif id == from {\n\t\t\tf.Order[j] = to\n\t\t}\n\t}\n\t// kept out of found groups under its new id too\n\tfor j, id := range f.AutoGroupSkip {\n\t\tif id == from {\n\t\t\tf.AutoGroupSkip[j] = to\n\t\t}\n\t}\n\t// a deleted provider merged into it stays merged (MergeDeleted)\n\tfor j := range f.Deleted {\n\t\tif f.Deleted[j].Into == from {\n\t\t\tf.Deleted[j].Into = to\n\t\t}\n\t}\n\t// the vendor's list last fetched goes with it\n\tos.Rename(catalog.LivePath(from), catalog.LivePath(to))\n\tos.Rename(catalog.LivePath(decisionsID(from)), catalog.LivePath(decisionsID(to)))\n\tos.Rename(bedrockPath(from), bedrockPath(to))\n\tif err := store(f); err != nil {\n\t\treturn err\n\t}\n",
+          "new": "\trenameProviderInFile(&f, i, from, to, sub)\n\tmoveProviderCatalog(from, to)\n\tif err := store(f); err != nil {\n\t\treturn err\n\t}\n\treturn finishProviderRename(from, to)\n}\n\n// The native editor already holds the file lock and verified the revision.\n// Share all reference updates without nesting another store transaction.\nfunc renameProviderInFile(f *file, i int, from, to string, sub bool) {\n\t// an id another provider once had is this one's now; the calls\n\t// recorded under it until now stay that one's\n\tgiveID(f.Providers, i, to, time.Now())\n\tp := &f.Providers[i]\n\tp.Was = slices.DeleteFunc(p.Was, func(w string) bool { return w == to })\n\tp.ID = to\n\t// the subscription's id is the subscription's: an old ref to it isn't\n\t// taken for this one\n\tif !sub && !slices.Contains(p.Was, from) {\n\t\tp.Was = append(p.Was, from)\n\t}\n\tmapModelRefs(f, func(m string) string { return renamedRef(m, from, to) }, false)\n\tfor j, id := range f.Order {\n\t\tif id == from {\n\t\t\tf.Order[j] = to\n\t\t}\n\t}\n\t// kept out of found groups under its new id too\n\tfor j, id := range f.AutoGroupSkip {\n\t\tif id == from {\n\t\t\tf.AutoGroupSkip[j] = to\n\t\t}\n\t}\n\t// a deleted provider merged into it stays merged (MergeDeleted)\n\tfor j := range f.Deleted {\n\t\tif f.Deleted[j].Into == from {\n\t\t\tf.Deleted[j].Into = to\n\t\t}\n\t}\n}\n\nfunc moveProviderCatalog(from, to string) {\n\t// the vendor's list last fetched goes with it\n\tos.Rename(catalog.LivePath(from), catalog.LivePath(to))\n\tos.Rename(catalog.LivePath(decisionsID(from)), catalog.LivePath(decisionsID(to)))\n\tos.Rename(bedrockPath(from), bedrockPath(to))\n}\n\nfunc finishProviderRename(from, to string) error {\n"
+        }
+      ]
+    },
+    {
       "path": "internal/gateway/gateway.go",
       "sha256": "6b1461eb7066c3a2be3fe5fa4dbfb5e984d4a5fa1f2dc450ea359957da280ea8",
       "resultSha256": "95de0a646a957a736d0f4318f8ee22b3421f1db9478da5c84cd3ef35306ec532",
@@ -200,7 +211,7 @@
     },
     {
       "path": "internal/gui/mobile_providers.go",
-      "sha256": "e0e62ad050469d8f36a789ed8b075908b8658e9c912469554cfb981428ca11b8"
+      "sha256": "6ed346c8a3e1c21fa2c027ff50845e5ba11e28c3360f72b76ea9fd39d2ac46ee"
     },
     {
       "path": "internal/gui/mobile_providers_test.go",
@@ -236,15 +247,15 @@
     },
     {
       "path": "internal/provider/androidhost_store_test.go",
-      "sha256": "ed19a5cbb45a51fa076fde3be460f5d6dc21bc6f186e990b1cda647cb1b5e3ed"
+      "sha256": "32a5b44ee3df7061aa74a8206117b03c9b7d1407707c50f66306abdd2137f418"
     },
     {
       "path": "internal/provider/mobile_discovery.go",
-      "sha256": "f5f0938a4de9519e898aec1f8b96027e809aa59f74d95040a78ea42dada1a6ba"
+      "sha256": "a083b2744a0d7fa32ebff3278abf1c3a8b7229d8194339dcff14855784ad9343"
     },
     {
       "path": "internal/provider/mobile_discovery_test.go",
-      "sha256": "e0fdb2ff409b285974387cc83593cb4efc446552a2af7ff100f6f2de397f191f"
+      "sha256": "3e196f460752971250eae6fc19d4ebca9ce6d20d8516db40d0abcb07a1bbb2ea"
     },
     {
       "path": "internal/provider/mobile_json.go",
@@ -256,7 +267,7 @@
     },
     {
       "path": "internal/provider/mobile_store.go",
-      "sha256": "758f9fb0038b75c3f44714e28816da80a737e82edcc86f2c66730ec0611ed0f0"
+      "sha256": "3a254b35edc27b23dbaf2f955684fbcbd04bbe81fdf6a7c4e193d7572c615d3e"
     },
     {
       "path": "internal/provider/mobile_store_test.go",

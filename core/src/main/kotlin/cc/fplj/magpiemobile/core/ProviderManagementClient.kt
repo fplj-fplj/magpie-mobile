@@ -46,7 +46,7 @@ class ProviderManagementClient(
         return readSafe { parseList(body) }.also { observedFileError = it.hasFileError }
     }
 
-    /** Canonical, versioned snapshot, supported only for custom API-key OpenAI Chat. */
+    /** Canonical, versioned snapshot, for single-protocol custom API-key providers. */
     fun editable(id: String): ProviderEditSnapshot {
         checkCurrent()
         require(validProviderExistingId(id)) { "提供商标识格式无效" }
@@ -67,7 +67,7 @@ class ProviderManagementClient(
             val body = requestBody.toString().toByteArray(Charsets.UTF_8)
             writeAttempted = true
             val reply = request("POST", "/api/mobile/providers/create", body)
-            return writeSafe { parseEditable(reply, listOfNotNull(submittedKey)).also { if (it.id != draft.id || !it.keySet) throw ManagementProtocolException() } }
+            return writeSafe { parseEditable(reply, listOfNotNull(submittedKey)).also { if (it.id != draft.id || it.api != draft.api || !it.keySet) throw ManagementProtocolException() } }
         } finally { if (writeAttempted) draft.clearSecret() }
     }
 
@@ -84,7 +84,7 @@ class ProviderManagementClient(
             val body = requestBody.toString().toByteArray(Charsets.UTF_8)
             writeAttempted = true
             val reply = request("POST", "/api/mobile/providers/edit", body)
-            return writeSafe { parseEditable(reply, listOfNotNull(submittedKey)).also { if (it.id != draft.snapshot.id) throw ManagementProtocolException() } }
+            return writeSafe { parseEditable(reply, listOfNotNull(submittedKey)).also { if (it.id != draft.id || it.api != draft.api) throw ManagementProtocolException() } }
         } finally { if (writeAttempted) draft.clearSecret() }
     }
 
@@ -153,7 +153,8 @@ class ProviderManagementClient(
         if (!ProviderBaseUrl.sameOrigin(base, discovery.chatUrl) || redactor.credentialEcho(base)) throw ManagementProtocolException()
         val requestedPath = java.net.URI(discovery.baseUrl).rawPath.orEmpty().trimEnd('/')
         val alternatePath = if (requestedPath.endsWith("/v1")) requestedPath.removeSuffix("/v1") else requestedPath + "/v1"
-        if (java.net.URI(base).rawPath.orEmpty().trimEnd('/') !in setOf(requestedPath, alternatePath)) throw ManagementProtocolException()
+        val returnedPath = java.net.URI(base).rawPath.orEmpty().trimEnd('/')
+        if (returnedPath != requestedPath && (!discovery.api.openAI || returnedPath != alternatePath)) throw ManagementProtocolException()
         val rows = root["models"] as? JsonArray ?: throw ManagementProtocolException()
         if (rows.size > 1000) throw ManagementProtocolException()
         val models = rows.map { item ->
@@ -218,7 +219,8 @@ class ProviderManagementClient(
         val id = row.string("id", required = true)
         if (!validProviderExistingId(id) || redactor.sensitive(id)) throw ManagementProtocolException()
         val name = redactor.display(row.string("name"), id, 120)
-        val chatRaw = row.string("chat")
+        val api = ProviderApi.entries.singleOrNull { row.string(it.wire).isNotBlank() }
+        val chatRaw = row.string(api?.wire ?: "chat")
         val chat = if (redactor.sensitive(chatRaw)) "" else try { providerChatUrl(chatRaw, true) } catch (_: Exception) { "" }
         val key = parseKey(row["key"], strict = false)
         val models = row.array("models").map { element ->
@@ -231,12 +233,11 @@ class ProviderManagementClient(
         if (chosen.size > 1000) throw ManagementProtocolException()
         val custom = row.string("preset").isEmpty() &&
             (row["account"] == null || row["account"] == JsonNull) &&
-            row.string("responses").isEmpty() && row.string("anthropic").isEmpty() &&
-            row.string("gemini").isEmpty() && row.string("decide").isEmpty() &&
-            row.string("baseAPI") in listOf("", "chat")
+            row.string("decisions").isEmpty() && row.string("decide").isEmpty() &&
+            api != null && row.string("baseAPI") in listOf("", api.wire)
         return ProviderSummary(id, name, chat, key, immutable(models), immutable(chosen),
             row.bool("noModels"), row.bool("off"), row.bool("ready"),
-            custom && chat.isNotEmpty() && key.known && !key.optional)
+            custom && chat.isNotEmpty() && key.known && !key.optional, api)
     }
 
     private fun parseEditable(body: String, submittedSecrets: List<String> = emptyList()): ProviderEditSnapshot {
@@ -258,7 +259,9 @@ class ProviderManagementClient(
         if (key.optional) throw ManagementProtocolException()
         val serverPin = providerServerPin(row.string("serverPin"))
         if (redactor.sensitive(serverPin)) throw ManagementProtocolException()
-        return ProviderEditSnapshot(id, revision, name, chat, immutable(models), noModels, key, serverPin)
+        val wire = row.string("baseAPI").ifEmpty { "chat" }
+        val api = ProviderApi.entries.firstOrNull { it.wire == wire } ?: throw ManagementProtocolException()
+        return ProviderEditSnapshot(id, revision, name, chat, immutable(models), noModels, key, serverPin, api)
     }
 
     private fun parseKey(element: JsonElement?, strict: Boolean): ProviderKeyMetadata {
@@ -319,6 +322,7 @@ data class ProviderSummary internal constructor(
     val id: String, val name: String, val chatUrl: String, val key: ProviderKeyMetadata,
     val models: List<ProviderModelSummary>, val chosen: List<String>,
     val noModels: Boolean, val off: Boolean, val ready: Boolean, val editable: Boolean,
+    val api: ProviderApi? = null,
 ) {
     val chat: String get() = chatUrl
     val keySet: Boolean get() = key.known && key.set
@@ -332,6 +336,7 @@ class ProviderEditSnapshot internal constructor(
     val id: String, val revision: String, val name: String, val chatUrl: String,
     val modelIds: List<String>, val noModels: Boolean, val key: ProviderKeyMetadata,
     val serverPin: String = "",
+    val api: ProviderApi = ProviderApi.CHAT,
 ) {
     val chat: String get() = chatUrl
     val keySet: Boolean get() = key.known && key.set
@@ -341,7 +346,7 @@ class ProviderEditSnapshot internal constructor(
 }
 class ProviderConfigurationUnreadableException : ManagementException("提供商配置文件异常；请修复并重新读取，拒绝提交")
 class ProviderRevisionConflictException : ManagementException("提供商配置版本已变化；请重新读取编辑快照，禁止静默覆盖")
-class ProviderUnsupportedException : ManagementException("此提供商不支持当前原生编辑；仅支持自定义API-key OpenAI Chat")
+class ProviderUnsupportedException : ManagementException("此提供商不支持当前原生编辑；请在浏览器中编辑此连接")
 
 private fun JsonElement.objectValue(): JsonObject = this as? JsonObject ?: throw ManagementProtocolException()
 private fun JsonElement.stringValue(): String {

@@ -58,3 +58,37 @@ func TestAndroidHostStoreSupportsCompositeReplacementAndOrdering(t *testing.T) {
 	st, err := os.Stat(Path())
 	if err != nil || st.Mode().Perm() != 0o600 { t.Fatal("provider file is not private", err) }
 }
+
+func TestAndroidHostNativeProviderProtocolAndRename(t *testing.T) {
+	androidHostProviderHome(t)
+	snap, err := MobileCreateProvider(MobileProviderCreate{New: true, ID: "my-api", Name: "My API", BaseAPI: "responses",
+		Chat: "https://relay.example/v1", Key: "synthetic-private-key", Models: []string{"demo"}})
+	if err != nil { t.Fatal(err) }
+	for _, api := range []string{"responses", "anthropic", "gemini", "chat"} {
+		base := "https://relay.example/v1"
+		if api == "anthropic" { base = "https://relay.example" }
+		if api == "gemini" { base = "https://relay.example/v1beta" }
+		snap, err = MobileEditProvider(MobileProviderEdit{ID: snap.ID, Revision: snap.Revision, BaseAPI: &api, Chat: &base})
+		if err != nil { t.Fatal(err) }
+		got, err := MobileEditableProvider(snap.ID)
+		if err != nil || got.BaseAPI != api || got.Chat != base { t.Fatal("protocol did not round trip", err) }
+		p, err := Find(snap.ID)
+		if err != nil || p.Base(Protocol(api)) != base || len(p.Speaks()) != 1 || p.Speaks()[0] != Protocol(api) {
+			t.Fatal("gateway selected wrong protocol", api, err)
+		}
+	}
+	bad := "other"
+	if _, err := MobileEditProvider(MobileProviderEdit{ID: snap.ID, Revision: snap.Revision, BaseAPI: &bad}); !errors.Is(err, ErrMobileProviderInvalid) { t.Fatal("unsupported protocol accepted") }
+	if err := Save(Provider{ID: "peer", Name: "Peer", Chat: "https://peer.example/v1", Key: "peer-test-key", Fallback: []string{"my-api/demo"}}); err != nil { t.Fatal(err) }
+	next := "renamed"
+	if _, err := MobileEditProvider(MobileProviderEdit{ID: snap.ID, Revision: snap.Revision, NewID: &next}); !errors.Is(err, ErrMobileProviderRevision) { t.Fatal("stale rename accepted") }
+	snap, err = MobileEditableProvider(snap.ID)
+	if err != nil { t.Fatal(err) }
+	peer := "peer"
+	if _, err := MobileEditProvider(MobileProviderEdit{ID: snap.ID, Revision: snap.Revision, NewID: &peer}); !errors.Is(err, ErrMobileProviderExists) { t.Fatal("collision accepted") }
+	got, err := MobileEditProvider(MobileProviderEdit{ID: snap.ID, Revision: snap.Revision, NewID: &next, Name: &next})
+	if err != nil || got.ID != next || got.Name != next { t.Fatal("rename failed", err) }
+	_, f, err := mobileCanonical()
+	if err != nil || len(f.Providers) != 2 || f.Providers[0].Key != "synthetic-private-key" || len(f.Providers[0].Was) != 1 || f.Providers[0].Was[0] != "my-api" ||
+		len(f.Providers[1].Fallback) != 1 || f.Providers[1].Fallback[0] != "renamed/demo" { t.Fatal("rename lost references or key", err) }
+}

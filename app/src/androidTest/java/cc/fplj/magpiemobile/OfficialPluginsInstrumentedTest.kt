@@ -510,10 +510,10 @@ class OfficialPluginsInstrumentedTest {
                     }
                     device.findObject(By.text("添加")).click()
                     await("provider type sheet visible") {
-                        device.hasObject(By.text("自定义 OpenAI 兼容"))
+                        device.hasObject(By.text("自定义连接"))
                     }
                     assertTrue(device.takeScreenshot(File(artifacts, "provider-add-templates.png")))
-                    device.findObject(By.text("自定义 OpenAI 兼容")).click()
+                    device.findObject(By.text("自定义连接")).click()
                     device.waitForIdle()
                     val editorSurface = By.res("provider-editor-surface")
                     await("provider editor fills the physical display") {

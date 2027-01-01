@@ -39,11 +39,17 @@ internal fun DestinationRow(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            Modifier.padding(UiSpacing.medium).heightIn(min = UiSpacing.touch),
+            Modifier.padding(horizontal = UiSpacing.medium, vertical = UiSpacing.inset).heightIn(min = UiSpacing.touch),
             horizontalArrangement = Arrangement.spacedBy(UiSpacing.medium),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            AppIcon(symbol)
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            ) {
+                AppIcon(symbol, Modifier.padding(UiSpacing.small))
+            }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(UiSpacing.tiny)) {
                 Text(title, style = MaterialTheme.typography.titleMedium)
                 Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -63,13 +69,12 @@ internal fun DestinationGroup(
         Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainerLow,
-            shape = MaterialTheme.shapes.medium,
-            border = BorderStroke(UiSpacing.hairline, MaterialTheme.colorScheme.outlineVariant),
+            shape = MaterialTheme.shapes.large,
         ) {
             Column {
                 destinations.forEachIndexed { index, destination ->
                     if (index > 0) HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = UiSpacing.medium),
+                        modifier = Modifier.padding(start = UiSpacing.large + UiSpacing.icon + UiSpacing.medium, end = UiSpacing.medium),
                         color = MaterialTheme.colorScheme.outlineVariant,
                     )
                     DestinationRow(destination.title, destination.detail, destination.symbol, { onOpen(destination) })

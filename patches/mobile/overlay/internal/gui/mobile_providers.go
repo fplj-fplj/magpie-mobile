@@ -37,7 +37,7 @@ func mobileProviderServe(w http.ResponseWriter, r *http.Request) bool {
 	switch r.URL.Path {
 	case "/api/mobile/providers/models":
 		var in provider.MobileModelDiscoveryRequest
-		err = mobileProviderDecode(w, r, &in, []string{"chat", "key", "id", "revision", "serverPin"})
+		err = mobileProviderDecode(w, r, &in, []string{"chat", "key", "id", "revision", "serverPin", "baseAPI"})
 		if err != nil { mobileProviderFailure(w, err); return true }
 		catalog, err := provider.MobileDiscoverModels(r.Context(), in)
 		if err != nil { mobileProviderFailure(w, err); return true }
@@ -45,11 +45,11 @@ func mobileProviderServe(w http.ResponseWriter, r *http.Request) bool {
 		return true
 	case "/api/mobile/providers/create":
 		var in provider.MobileProviderCreate
-		err = mobileProviderDecode(w, r, &in, []string{"new", "id", "name", "chat", "key", "models", "noModels", "serverPin"})
+		err = mobileProviderDecode(w, r, &in, []string{"new", "id", "name", "chat", "key", "models", "noModels", "serverPin", "baseAPI"})
 		if err == nil { snapshot, err = provider.MobileCreateProvider(in) }
 	case "/api/mobile/providers/edit":
 		var in provider.MobileProviderEdit
-		err = mobileProviderDecode(w, r, &in, []string{"id", "revision", "name", "chat", "key", "models", "noModels", "serverPin"})
+		err = mobileProviderDecode(w, r, &in, []string{"id", "revision", "newID", "name", "chat", "key", "models", "noModels", "serverPin", "baseAPI"})
 		if err == nil { snapshot, err = provider.MobileEditProvider(in) }
 	default:
 		id, _ := strings.CutPrefix(r.URL.Path, "/api/mobile/providers/editable/")
@@ -104,7 +104,7 @@ func mobileProviderFailure(w http.ResponseWriter, err error) {
 	case errors.Is(err, provider.ErrMobileProviderMissing):
 		status, code, message = http.StatusNotFound, "provider_not_found", "provider not found"
 	case errors.Is(err, provider.ErrMobileProviderUnsupported):
-		status, code, message = http.StatusUnprocessableEntity, "provider_unsupported", "only custom API-key OpenAI chat providers can be edited"
+		status, code, message = http.StatusUnprocessableEntity, "provider_unsupported", "only single-protocol custom API-key providers can be edited"
 	case errors.Is(err, provider.ErrMobileProviderInvalid):
 		status, code, message = http.StatusBadRequest, "provider_invalid_request", "invalid provider fields or URL"
 	case errors.Is(err, provider.ErrMobileProviderLocked):

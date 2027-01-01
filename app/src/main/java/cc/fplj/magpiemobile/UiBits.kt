@@ -10,7 +10,6 @@ import android.view.Window
 import android.view.WindowManager
 import androidx.activity.ComponentDialog
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,7 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Card
@@ -74,7 +72,7 @@ import androidx.savedstate.findViewTreeSavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 
 /**
- * 原生适配技能的 Card / Empty State / 导航图标：暖色面板、细边框、统一间距。
+ * 原生适配技能的 Card / Empty State / 导航图标：暖色面板、统一间距。
  */
 @Composable
 fun SectionCard(
@@ -96,9 +94,9 @@ internal fun ContentCard(
     Card(
         modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        border = BorderStroke(UiSpacing.hairline, MaterialTheme.colorScheme.outlineVariant),
+        shape = MaterialTheme.shapes.large,
     ) {
-        Column(Modifier.padding(UiSpacing.card), verticalArrangement = Arrangement.spacedBy(UiSpacing.small)) {
+        Column(Modifier.padding(UiSpacing.medium), verticalArrangement = Arrangement.spacedBy(UiSpacing.inset)) {
             content()
         }
     }
@@ -108,7 +106,7 @@ internal fun ContentCard(
 internal fun PageHeading(title: String, description: String, eyebrow: String? = null) {
     Column(
         Modifier.fillMaxWidth().padding(vertical = UiSpacing.small),
-        verticalArrangement = Arrangement.spacedBy(UiSpacing.medium),
+        verticalArrangement = Arrangement.spacedBy(UiSpacing.small),
     ) {
         eyebrow?.let {
             Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
@@ -124,7 +122,6 @@ internal fun PageHeading(title: String, description: String, eyebrow: String? = 
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.widthIn(max = UiSpacing.proseWidth),
         )
-        Box(Modifier.size(width = UiSpacing.large, height = UiSpacing.hairline).background(MaterialTheme.colorScheme.primary))
     }
 }
 
@@ -165,11 +162,11 @@ internal fun ListSearchField(
                 AppIcon(AppSymbol.CLOSE, description = "清除搜索")
             }
         }),
-        shape = MaterialTheme.shapes.medium,
+        shape = MaterialTheme.shapes.extraLarge,
         colors = OutlinedTextFieldDefaults.colors(
             unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+            unfocusedBorderColor = Color.Transparent,
         ),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
@@ -179,12 +176,20 @@ internal fun ListSearchField(
 @Composable
 internal fun Modifier.paperAtmosphere(): Modifier {
     val accent = MaterialTheme.colorScheme.primary
+    val sage = MaterialTheme.colorScheme.tertiary
     return drawBehind {
         drawRect(
             Brush.radialGradient(
-                colors = listOf(accent.copy(alpha = 0.06f), accent.copy(alpha = 0f)),
+                colors = listOf(accent.copy(alpha = 0.09f), accent.copy(alpha = 0f)),
                 center = Offset(size.width * 0.1f, 0f),
-                radius = maxOf(size.width, size.height) * 0.8f,
+                radius = maxOf(size.width, size.height) * 0.65f,
+            ),
+        )
+        drawRect(
+            Brush.radialGradient(
+                colors = listOf(sage.copy(alpha = 0.06f), sage.copy(alpha = 0f)),
+                center = Offset(size.width, size.height * 0.8f),
+                radius = maxOf(size.width, size.height) * 0.6f,
             ),
         )
     }
